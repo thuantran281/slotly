@@ -1,0 +1,63 @@
+# Slotly
+
+A booking app for a small salon: **3 stylists, 5 services**, public self-service booking, and a staff dashboard.
+
+> Purpose: a portfolio project with real application logic — availability math, time zones, concurrency, token links, permissions — without taking on infrastructure-heavy work.
+
+## Status
+
+- [x] Specification written
+- [x] Project scaffolded — slot engine, Prisma schema, seed, health endpoint
+- [x] Neon database connected and migrated
+- [x] Public read APIs (services, stylists, availability)
+- [x] Public booking creation API with DB overlap protection
+- [x] Unit tests (18) + integration concurrency test (opt-in via `TEST_DATABASE_URL`)
+- [ ] Public booking UI
+- [ ] Manage booking flow (`/b/[token]`)
+- [ ] Staff auth/dashboard
+- [ ] MVP deployed
+
+## Quick facts
+
+| | |
+|---|---|
+| Domain | Appointment booking (single salon) |
+| Users | Customer (no account), Stylist, Owner |
+| Stack | Next.js + TypeScript, Postgres, Prisma, Tailwind, Vercel |
+| Hard parts | Slot generation, DST / time zones, double-booking prevention, token links |
+| Out of scope | Payments, multi-tenant signup, SMS, recurring bookings |
+
+## Docs
+
+- [Requirements](docs/REQUIREMENTS.md) — the agreed scope, priorities, and anti-scope-creep rules
+- [Spec](docs/SPEC.md) — roles, flows, data model, slot algorithm, API, screens
+- [Testing](docs/TESTING.md) — what to test, what to skip, and why
+- [Roadmap](docs/ROADMAP.md) — 6-week plan and progress tracker
+- [Interview notes](docs/INTERVIEW-NOTES.md) — talking points and demo script
+- [DevOps capstone](docs/DEVOPS-CAPSTONE.md) — optional extension on top of this app
+
+## How to track progress
+
+1. Check `docs/REQUIREMENTS.md` before adding any feature; new ideas go to its parking lot.
+2. Work top to bottom through `docs/ROADMAP.md` and tick the boxes as you go.
+3. Add one row to the progress log at the bottom of the roadmap each week.
+4. Keep the **Status** checklist above current.
+
+## Local development
+
+```bash
+npm install
+cp .env.example .env   # fill Neon DATABASE_URL and DATABASE_URL_UNPOOLED
+npx prisma migrate deploy
+npx prisma db seed
+npm run dev
+```
+
+## Scripts
+
+```bash
+npm run typecheck        # TypeScript
+npm test                 # Unit tests (tests/unit)
+npm run test:integration # Integration tests; requires TEST_DATABASE_URL
+npm run build            # Production build
+```

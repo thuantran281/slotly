@@ -1,0 +1,141 @@
+# Slotly — Testing Strategy
+
+**Principle: test the rules, not the rendering.** Most of this project's value is business logic, so most tests should target that logic directly.
+
+This is a deliberate, small suite. No snapshot tests, no visual regression, no mutation testing, no 100% coverage target.
+
+---
+
+## 1. What we actually need
+
+| Type | Need | Tool | Scope | Target count |
+|---|---|---|---|---|
+| **Unit** | **Must** | Vitest | Pure rules in `src/lib/` | ~20 tests |
+| **Integration** | **Must** | Vitest + test Postgres | Server functions, DB constraint, permissions | ~7 tests |
+| **End-to-end** | **Must (limited)** | Playwright | 2–3 critical user journeys | 2–3 tests |
+| **Smoke** | **Nice, trivial** | script / Playwright | Deployed URL responds | 2 checks |
+| **Performance** | **Manual only** | stopwatch / browser devtools | One latency measurement | 1 number in README |
+
+Coverage target: **~80% on `src/lib/` only**. Do not chase a global percentage — UI code is allowed to be untested here.
+
+---
+
+## 2. Unit tests (`tests/unit/`)
+
+Fast, no database, no network. These test the business rules from `REQUIREMENTS.md` section 3.
+
+### `slots.test.ts`
+
+1. Generates 15-minute candidates within a 09:00–17:00 weekly rule
+2. Excludes slots where `duration + buffer` would pass closing time
+3. Removes slots overlapping an existing booking, **including its buffer**
+4. Removes slots overlapping a time-off window
+5. Respects lead time (nothing before `now + 2h`)
+6. Respects the 60-day advance window
+7. **DST spring-forward:** skips nonexistent 02:00–03:00 local times
+8. **DST fall-back:** repeated 01:00 doesn't produce duplicate instants
+9. Converts UTC instants into the viewer's IANA zone correctly
+10. Unknown/invalid time zone falls back to the business zone
+11. Service not assigned to the stylist produces no slots
+12. "Any stylist" merges and de-duplicates slots
+
+### `booking-rules.test.ts`
+
+13. Cancel allowed above the 24h cutoff, rejected below it
+14. Reschedule respects the same cutoff
+15. `CONFIRMED → CANCELLED / COMPLETED / NO_SHOW` allowed
+16. Terminal states cannot be reopened
+17. Price is taken from `Service`, ignoring any client-supplied value
+
+### Determinism
+
+Pass `now` into the pure functions instead of calling `Date.now()` inside them. Use `vi.setSystemTime()` for DST and cutoff tests. Never rely on "today" in a test.
+
+---
+
+## 3. Integration tests (`tests/integration/`)
+
+Use a **separate test database** (`TEST_DATABASE_URL`) — a local Postgres or a free Neon branch. Run `prisma migrate deploy` against it before the suite. No Testcontainers; that's unnecessary complexity here.
+
+1. Creating a booking persists it and returns a manage token
+2. **Two concurrent creates for the same slot → one success, one `409`** (BR-03, the most important test in the project)
+3. Creating time off makes the affected slots disappear from availability
+4. Cancelling a booking makes its slot reappear
+5. A `STYLIST` cannot modify another stylist's booking (BR-10)
+6. Booking with an unassigned service is rejected (BR-06)
+7. Fresh migration succeeds and the exclusion constraint exists
+
+---
+
+## 4. End-to-end tests (`tests/e2e/`)
+
+Three journeys only. Anything beyond these is polish, not proof.
+
+1. **Public booking:** open page → pick service → stylist → date → slot → enter details → confirm → open manage link
+2. **Manage:** reschedule once, then cancel, and verify the slot returns
+3. **Staff:** owner adds a service; stylist cannot access an owner-only route
+
+Use a seeded test account and fixed seed data. Don't test every button.
+
+---
+
+## 5. Smoke test (after deploy)
+
+A tiny script against the live URL with `BASE_URL` set:
+
+- `GET /` → 200
+- `GET /api/public/fade-and-co/services` → 200 and at least one service
+
+Run it manually after each deploy, or as `npm run smoke`. It's a safety net, not a test suite.
+
+---
+
+## 6. Performance — one measurement, not a suite
+
+Do **not** build an automated performance pipeline in phase 1.
+
+- Seed a realistic dataset (e.g. a few hundred bookings).
+- Measure the availability endpoint's p95 locally once (< 500 ms is the NFR).
+- Write the number in the README.
+
+Leave k6, load tests, and dashboards to the **DevOps capstone**, where they belong.
+
+---
+
+## 7. Scripts
+
+```json
+{
+  "test": "vitest run tests/unit tests/integration",
+  "test:unit": "vitest run tests/unit",
+  "test:e2e": "playwright test",
+  "smoke": "node scripts/smoke.mjs"
+}
+```
+
+CI can run `npm test` on pull requests later. In phase 1, running locally is enough — Vercel already builds on every push.
+
+---
+
+## 8. Explicitly skipped (and why)
+
+| Skipped | Why |
+|---|---|
+| Snapshot / visual regression | UI isn't the value here; screenshots would just churn |
+| Component tests | Playwright covers the few flows that matter |
+| Contract / OpenAPI tests | No external consumers yet |
+| Mutation testing | Overkill for a portfolio project |
+| Global coverage gate | Would push tests toward trivial UI code |
+| k6 / automated perf | Belongs to the DevOps capstone |
+
+---
+
+## 9. Definition of done
+
+- [ ] ~20 unit tests pass, covering every Must business rule
+- [ ] 7 integration tests pass, including the concurrent-booking test
+- [ ] 3 Playwright journeys pass
+- [ ] Smoke check passes on the live URL
+- [ ] One measured availability latency recorded in the README
+
+If all of these are true, testing is done. More tests at this stage are scope creep.

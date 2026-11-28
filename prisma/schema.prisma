@@ -1,0 +1,127 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+enum Role {
+  OWNER
+  STYLIST
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+model Business {
+  id       String    @id @default(cuid())
+  name     String
+  slug     String    @unique
+  timezone String
+  users    User[]
+  stylists Stylist[]
+  services Service[]
+  bookings Booking[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  businessId   String
+  business     Business @relation(fields: [businessId], references: [id])
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         Role
+}
+
+model Stylist {
+  id          String             @id @default(cuid())
+  businessId  String
+  business    Business           @relation(fields: [businessId], references: [id])
+  name        String
+  color       String
+  isActive    Boolean            @default(true)
+  services    StylistService[]
+  availability AvailabilityRule[]
+  timeOff     TimeOff[]
+  bookings    Booking[]
+}
+
+model Service {
+  id             String           @id @default(cuid())
+  businessId     String
+  business       Business         @relation(fields: [businessId], references: [id])
+  name           String
+  durationMin    Int
+  bufferAfterMin Int              @default(10)
+  priceCents     Int
+  isActive       Boolean          @default(true)
+  stylists       StylistService[]
+  bookings       Booking[]
+}
+
+model StylistService {
+  stylistId String
+  stylist   Stylist @relation(fields: [stylistId], references: [id])
+  serviceId String
+  service   Service @relation(fields: [serviceId], references: [id])
+
+  @@id([stylistId, serviceId])
+}
+
+model AvailabilityRule {
+  id        String  @id @default(cuid())
+  stylistId String
+  stylist   Stylist @relation(fields: [stylistId], references: [id])
+  /** 0 = Sunday ... 6 = Saturday */
+  weekday   Int
+  startTime String
+  endTime   String
+
+  @@unique([stylistId, weekday, startTime])
+}
+
+model TimeOff {
+  id        String   @id @default(cuid())
+  stylistId String
+  stylist   Stylist  @relation(fields: [stylistId], references: [id])
+  startsAt  DateTime
+  endsAt    DateTime
+  reason    String?
+}
+
+model Customer {
+  id       String    @id @default(cuid())
+  email    String    @unique
+  name     String
+  phone    String?
+  bookings Booking[]
+}
+
+model Booking {
+  id           String        @id @default(cuid())
+  businessId   String
+  business     Business      @relation(fields: [businessId], references: [id])
+  stylistId    String
+  stylist      Stylist       @relation(fields: [stylistId], references: [id])
+  serviceId    String
+  service      Service       @relation(fields: [serviceId], references: [id])
+  customerId   String
+  customer     Customer      @relation(fields: [customerId], references: [id])
+  startsAt     DateTime
+  endsAt       DateTime
+  blockedUntil DateTime
+  status       BookingStatus @default(CONFIRMED)
+  cancelToken  String        @unique
+  notes        String?
+  cancelledAt  DateTime?
+  createdAt    DateTime      @default(now())
+}

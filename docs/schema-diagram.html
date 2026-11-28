@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Slotly — Database Schema</title>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'neutral' });
+  </script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 24px; background: #f6f7f9; color: #1f2937; }
+    h1 { margin-bottom: 4px; }
+    p.sub { margin-top: 0; color: #4b5563; }
+    .card { background: white; padding: 24px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); overflow-x: auto; }
+    pre.note { background: #111827; color: #e5e7eb; padding: 16px; border-radius: 8px; overflow-x: auto; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>Slotly — Database Schema</h1>
+  <p class="sub">Generated from <code>prisma/schema.prisma</code> + raw SQL constraint.</p>
+  <div class="card">
+    <pre class="mermaid">
+erDiagram
+    BUSINESS ||--o{ USER : has
+    BUSINESS ||--o{ STYLIST : has
+    BUSINESS ||--o{ SERVICE : offers
+    BUSINESS ||--o{ BOOKING : owns
+
+    STYLIST ||--o{ STYLIST_SERVICE : provides
+    SERVICE ||--o{ STYLIST_SERVICE : "assigned to"
+
+    STYLIST ||--o{ AVAILABILITY_RULE : has
+    STYLIST ||--o{ TIME_OFF : blocks
+    STYLIST ||--o{ BOOKING : performs
+
+    SERVICE ||--o{ BOOKING : "booked as"
+    CUSTOMER ||--o{ BOOKING : makes
+
+    BUSINESS {
+        string id PK
+        string name
+        string slug UK
+        string timezone "IANA"
+    }
+
+    USER {
+        string id PK
+        string businessId FK
+        string email UK
+        string passwordHash
+        string name
+        enum role "OWNER | STYLIST"
+    }
+
+    STYLIST {
+        string id PK
+        string businessId FK
+        string name
+        string color
+        boolean isActive "default true"
+    }
+
+    SERVICE {
+        string id PK
+        string businessId FK
+        string name
+        int durationMin
+        int bufferAfterMin "default 10"
+        int priceCents
+        boolean isActive "default true"
+    }
+
+    STYLIST_SERVICE {
+        string stylistId PK_FK
+        string serviceId PK_FK
+    }
+
+    AVAILABILITY_RULE {
+        string id PK
+        string stylistId FK
+        int weekday "0=Sun..6=Sat"
+        string startTime "HH:mm local"
+        string endTime "HH:mm local"
+    }
+
+    TIME_OFF {
+        string id PK
+        string stylistId FK
+        datetime startsAt "UTC"
+        datetime endsAt "UTC"
+        string reason "nullable"
+    }
+
+    CUSTOMER {
+        string id PK
+        string email UK
+        string name
+        string phone "nullable"
+    }
+
+    BOOKING {
+        string id PK
+        string businessId FK
+        string stylistId FK
+        string serviceId FK
+        string customerId FK
+        datetime startsAt "UTC"
+        datetime endsAt "UTC"
+        datetime blockedUntil "endsAt+buffer"
+        enum status "default CONFIRMED"
+        string cancelToken UK
+        string notes "nullable"
+        datetime cancelledAt "nullable"
+        datetime createdAt "default now()"
+    }
+    </pre>
+  </div>
+
+  <h2>DB-only constraint (BR-03)</h2>
+  <pre class="note">CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+ALTER TABLE "Booking"
+ADD CONSTRAINT no_overlap
+EXCLUDE USING gist (
+  "stylistId" WITH =,
+  tsrange("startsAt", "blockedUntil", '[)') WITH &amp;&amp;
+) WHERE (status IN ('PENDING', 'CONFIRMED'));  -- prevents overlapping active bookings per stylist</pre>
+</body>
+</html>
