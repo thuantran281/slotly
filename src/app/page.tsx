@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export default function Home() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-zinc-50 px-6">
@@ -9,9 +11,16 @@ export default function Home() {
           Slotly
         </h1>
         <p className="mt-4 text-lg text-zinc-600">
-          Booking scaffold is in place. The public booking flow, availability
-          engine, and staff dashboard are coming next.
+          Book a haircut, color, or trim with one of our stylists.
         </p>
+        <div className="mt-8">
+          <Link
+            href="/book/fade-and-co"
+            className="inline-flex rounded-lg bg-rose-600 px-6 py-3 text-sm font-semibold text-white hover:bg-rose-700"
+          >
+            Book an appointment
+          </Link>
+        </div>
       </div>
     </main>
   );

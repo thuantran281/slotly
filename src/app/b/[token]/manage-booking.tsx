@@ -1,0 +1,238 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+
+type BookingView = {
+  booking: {
+    id: string;
+    status: string;
+    startsAt: string;
+    endsAt: string;
+    cancelToken: string;
+    notes: string | null;
+    cancelledAt: string | null;
+    canModify: boolean;
+  };
+  customer: { name: string; email: string };
+  service: { id: string; name: string; durationMin: number; priceCents: number };
+  stylist: { id: string; name: string; color: string };
+  business: { slug: string; timezone: string; name: string };
+};
+
+function formatDateTime(iso: string, tz: string) {
+  return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: tz }).format(new Date(iso));
+}
+function formatTime(iso: string, tz: string) {
+  return new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: tz }).format(new Date(iso));
+}
+function toDateInputValue(date: Date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+function dateRangeForDay(day: string) {
+  const from = new Date(`${day}T00:00:00`);
+  const to = new Date(from);
+  to.setDate(to.getDate() + 1);
+  return { from: from.toISOString(), to: to.toISOString() };
+}
+
+async function getJson<T>(url: string): Promise<T> {
+  const res = await fetch(url);
+  const data = (await res.json()) as T & { error?: string };
+  if (!res.ok) throw new Error((data as { error?: string }).error || "Request failed");
+  return data;
+}
+
+export function ManageBooking({ token }: { token: string }) {
+  const [view, setView] = useState<BookingView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const [rescheduling, setRescheduling] = useState(false);
+  const [day, setDay] = useState(() => toDateInputValue(new Date()));
+  const [slots, setSlots] = useState<string[]>([]);
+  const [slotsTz, setSlotsTz] = useState("UTC");
+  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [newStartsAt, setNewStartsAt] = useState("");
+
+  async function load() {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await getJson<BookingView>(`/api/public/bookings/${encodeURIComponent(token)}`);
+      setView(data);
+      setSlotsTz(data.business.timezone);
+      setDay(toDateInputValue(new Date(data.booking.startsAt)));
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Failed to load booking");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
+  useEffect(() => {
+    if (!rescheduling || !view) return;
+    let active = true;
+    setLoadingSlots(true);
+    setError(null);
+    setNewStartsAt("");
+    const { from, to } = dateRangeForDay(day);
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const params = new URLSearchParams({
+      stylistId: view.stylist.id,
+      serviceId: view.service.id,
+      from,
+      to,
+      tz,
+    });
+    getJson<{ tz: string; slots: string[] }>(
+      `/api/public/${view.business.slug}/availability?${params.toString()}`,
+    )
+      .then((data) => {
+        if (!active) return;
+        setSlotsTz(data.tz || tz);
+        setSlots(data.slots);
+      })
+      .catch((e: unknown) => {
+        if (!active) return;
+        setError(e instanceof Error ? e.message : "Failed to load slots");
+      })
+      .finally(() => {
+        if (active) setLoadingSlots(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [rescheduling, view, day]);
+
+  async function cancelBooking() {
+    if (!view) return;
+    if (!confirm("Cancel this appointment?")) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/public/bookings/${encodeURIComponent(token)}/cancel`, { method: "POST" });
+      const data = (await res.json()) as BookingView & { error?: string };
+      if (!res.ok) throw new Error(data.error || "Cancel failed");
+      setView(data);
+      setRescheduling(false);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Cancel failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function rescheduleBooking() {
+    if (!view || !newStartsAt) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/public/bookings/${encodeURIComponent(token)}/reschedule`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ startsAt: newStartsAt }),
+      });
+      const data = (await res.json()) as BookingView & { error?: string };
+      if (!res.ok) throw new Error(data.error || "Reschedule failed");
+      setView(data);
+      setRescheduling(false);
+      setNewStartsAt("");
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Reschedule failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const statusColor = useMemo(() => {
+    switch (view?.booking.status) {
+      case "CONFIRMED": return "text-emerald-700 bg-emerald-50";
+      case "CANCELLED": return "text-zinc-700 bg-zinc-100";
+      default: return "text-amber-700 bg-amber-50";
+    }
+  }, [view?.booking.status]);
+
+  if (loading) {
+    return <main className="min-h-screen bg-zinc-50 px-6 py-12"><div className="mx-auto max-w-2xl text-zinc-600">Loading booking...</div></main>;
+  }
+  if (error && !view) {
+    return <main className="min-h-screen bg-zinc-50 px-6 py-12"><div className="mx-auto max-w-2xl rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">{error}</div></main>;
+  }
+  if (!view) return null;
+
+  return (
+    <main className="min-h-screen bg-zinc-50 px-6 py-12 text-zinc-900">
+      <div className="mx-auto max-w-2xl rounded-2xl bg-white p-8 shadow-sm ring-1 ring-zinc-200">
+        <p className="text-sm font-semibold uppercase tracking-widest text-rose-600">{view.business.name}</p>
+        <div className="mt-3 flex items-center gap-3">
+          <h1 className="text-3xl font-bold tracking-tight">Your appointment</h1>
+          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusColor}`}>{view.booking.status}</span>
+        </div>
+
+        {error && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+
+        <dl className="mt-6 grid gap-3 text-sm">
+          <div><dt className="text-zinc-500">Service</dt><dd className="font-medium">{view.service.name}</dd></div>
+          <div><dt className="text-zinc-500">Stylist</dt><dd className="font-medium">{view.stylist.name}</dd></div>
+          <div><dt className="text-zinc-500">When</dt><dd className="font-medium">{formatDateTime(view.booking.startsAt, view.business.timezone)}</dd></div>
+          <div><dt className="text-zinc-500">Customer</dt><dd className="font-medium">{view.customer.name} ({view.customer.email})</dd></div>
+          {view.booking.notes && <div><dt className="text-zinc-500">Notes</dt><dd className="font-medium">{view.booking.notes}</dd></div>}
+        </dl>
+
+        {view.booking.canModify ? (
+          <div className="mt-8 flex flex-wrap gap-3">
+            <button type="button" disabled={busy} onClick={() => setRescheduling((v) => !v)} className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+              {rescheduling ? "Hide reschedule" : "Reschedule"}
+            </button>
+            <button type="button" disabled={busy} onClick={cancelBooking} className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 disabled:opacity-50">
+              Cancel booking
+            </button>
+          </div>
+        ) : (
+          <p className="mt-8 text-sm text-zinc-500">
+            {view.booking.status === "CANCELLED"
+              ? "This booking has been cancelled."
+              : "This booking can no longer be changed online (within 24 hours of start or no longer active)."}
+          </p>
+        )}
+
+        {rescheduling && view.booking.canModify && (
+          <section className="mt-8 rounded-xl border border-zinc-200 p-4">
+            <h2 className="font-semibold">Pick a new time</h2>
+            <label className="mt-3 block text-sm">
+              <span className="text-zinc-700">Date</span>
+              <input type="date" value={day} onChange={(e) => setDay(e.target.value)} className="mt-1 block rounded-lg border border-zinc-300 px-3 py-2" />
+            </label>
+            <div className="mt-4">
+              {loadingSlots ? (
+                <p className="text-sm text-zinc-500">Loading available times...</p>
+              ) : slots.length === 0 ? (
+                <p className="text-sm text-zinc-500">No available times for this day.</p>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {slots.map((slot) => (
+                    <button key={slot} type="button" onClick={() => setNewStartsAt(slot)} className={`rounded-lg border px-3 py-2 text-sm ${newStartsAt === slot ? "border-rose-500 bg-rose-50 font-medium" : "border-zinc-200"}`}>
+                      {formatTime(slot, slotsTz)}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <button type="button" disabled={busy || !newStartsAt} onClick={rescheduleBooking} className="mt-4 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+              {busy ? "Saving..." : "Confirm new time"}
+            </button>
+          </section>
+        )}
+      </div>
+    </main>
+  );
+}

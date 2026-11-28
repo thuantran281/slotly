@@ -12,9 +12,9 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] Public read APIs (services, stylists, availability)
 - [x] Public booking creation API with DB overlap protection
 - [x] Unit tests (18) + integration concurrency test (opt-in via `TEST_DATABASE_URL`)
-- [ ] Public booking UI
-- [ ] Manage booking flow (`/b/[token]`)
-- [ ] Staff auth/dashboard
+- [x] Public booking UI (`/book/[slug]`)
+- [x] Manage booking flow (`/b/[token]`, cancel/reschedule with 24h cutoff)
+- [x] Staff auth/dashboard (session login, protected `/dashboard`, role-filtered bookings, mark completed/no-show)
 - [ ] MVP deployed
 
 ## Quick facts

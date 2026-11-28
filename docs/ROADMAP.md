@@ -58,11 +58,11 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 
 ## Week 5 — Manage & operate
 
-- [ ] `/b/[token]` page: view, cancel, reschedule
-- [ ] Enforce the cancellation cutoff (e.g. 24h) server-side
-- [ ] Dashboard week calendar + booking list with filters
-- [ ] Mark `COMPLETED` / `NO_SHOW`
-- [ ] Role checks: stylist sees only own schedule; owner sees all
+- [x] `/b/[token]` page: view, cancel, reschedule
+- [x] Enforce the cancellation cutoff (24h) server-side
+- [x] Dashboard booking list with week/status/stylist filters
+- [x] Mark `COMPLETED` / `NO_SHOW`
+- [x] Role checks: stylist sees only own schedule; owner sees all (server-enforced)
 
 **Done when:** cancel inside 24h is rejected, outside 24h works, and a stylist cannot edit another stylist's time off.
 

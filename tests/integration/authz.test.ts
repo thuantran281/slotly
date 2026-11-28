@@ -1,0 +1,118 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PrismaClient, Role } from "@prisma/client";
+import bcrypt from "bcryptjs";
+import { DateTime } from "luxon";
+
+const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
+const describeIntegration = TEST_DATABASE_URL ? describe : describe.skip;
+const TZ = "America/New_York";
+
+if (TEST_DATABASE_URL) process.env.DATABASE_URL = TEST_DATABASE_URL;
+
+function makePrisma() {
+  return new PrismaClient({ datasources: { db: { url: TEST_DATABASE_URL } } });
+}
+
+async function resetDb(prisma: PrismaClient) {
+  await prisma.booking.deleteMany();
+  await prisma.timeOff.deleteMany();
+  await prisma.availabilityRule.deleteMany();
+  await prisma.stylistService.deleteMany();
+  await prisma.service.deleteMany();
+  await prisma.stylist.deleteMany();
+  await prisma.user.deleteMany();
+  await prisma.customer.deleteMany();
+  await prisma.business.deleteMany();
+}
+
+describeIntegration("staff authz and owner CRUD (integration)", () => {
+  const prisma = makePrisma();
+  const prevDb = process.env.DATABASE_URL;
+  const prevSecret = process.env.SESSION_SECRET;
+
+  let authenticateStaff: typeof import("../../src/server/auth").authenticateStaff;
+  let createSessionToken: typeof import("../../src/lib/auth").createSessionToken;
+  let readSessionToken: typeof import("../../src/lib/auth").readSessionToken;
+  let listStaffBookings: typeof import("../../src/server/staff-bookings").listStaffBookings;
+  let updateStaffBookingStatus: typeof import("../../src/server/staff-bookings").updateStaffBookingStatus;
+  let createService: typeof import("../../src/server/services").createService;
+  let listServices: typeof import("../../src/server/services").listServices;
+
+  let business: { id: string };
+  let owner: any;
+  let maya: any;
+  let jordan: any;
+  let stylistMaya: { id: string };
+  let stylistJordan: { id: string };
+  let service: { id: string };
+  let bookingMaya: { id: string };
+  let bookingJordan: { id: string };
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = TEST_DATABASE_URL;
+    process.env.SESSION_SECRET = "test-secret-test-secret-test-secret-123";
+    ({ authenticateStaff } = await import("../../src/server/auth"));
+    ({ createSessionToken, readSessionToken } = await import("../../src/lib/auth"));
+    ({ listStaffBookings, updateStaffBookingStatus } = await import("../../src/server/staff-bookings"));
+    ({ createService, listServices } = await import("../../src/server/services"));
+
+    await resetDb(prisma);
+    business = await prisma.business.create({ data: { name: "Test Salon", slug: "test-salon", timezone: TZ }, select: { id: true } });
+    const hash = await bcrypt.hash("password123", 10);
+
+    stylistMaya = await prisma.stylist.create({ data: { businessId: business.id, name: "Maya", color: "#e11d48" }, select: { id: true } });
+    stylistJordan = await prisma.stylist.create({ data: { businessId: business.id, name: "Jordan", color: "#2563eb" }, select: { id: true } });
+
+    owner = await prisma.user.create({ data: { businessId: business.id, email: "owner@test.com", passwordHash: hash, name: "Owner", role: Role.OWNER }, select: { id: true, email: true, name: true, role: true, businessId: true, stylistId: true } });
+    maya = await prisma.user.create({ data: { businessId: business.id, email: "maya@test.com", passwordHash: hash, name: "Maya", role: Role.STYLIST, stylistId: stylistMaya.id }, select: { id: true, email: true, name: true, role: true, businessId: true, stylistId: true } });
+    jordan = await prisma.user.create({ data: { businessId: business.id, email: "jordan@test.com", passwordHash: hash, name: "Jordan", role: Role.STYLIST, stylistId: stylistJordan.id }, select: { id: true, email: true, name: true, role: true, businessId: true, stylistId: true } });
+
+    service = await prisma.service.create({ data: { businessId: business.id, name: "Haircut", durationMin: 30, bufferAfterMin: 10, priceCents: 3500 }, select: { id: true } });
+    await prisma.stylistService.createMany({ data: [{ stylistId: stylistMaya.id, serviceId: service.id }, { stylistId: stylistJordan.id, serviceId: service.id }] });
+    const customer = await prisma.customer.create({ data: { email: "c@test.com", name: "Cust" }, select: { id: true } });
+    const startsAt = DateTime.fromISO("2026-12-07T10:00:00", { zone: TZ }).toJSDate();
+    const endsAt = new Date(startsAt.getTime() + 30 * 60_000);
+    const blockedUntil = new Date(endsAt.getTime() + 10 * 60_000);
+
+    bookingMaya = await prisma.booking.create({ data: { businessId: business.id, stylistId: stylistMaya.id, serviceId: service.id, customerId: customer.id, startsAt, endsAt, blockedUntil, status: "CONFIRMED", cancelToken: "tok-maya" }, select: { id: true } });
+    bookingJordan = await prisma.booking.create({ data: { businessId: business.id, stylistId: stylistJordan.id, serviceId: service.id, customerId: customer.id, startsAt: new Date(startsAt.getTime() + 60 * 60_000), endsAt: new Date(endsAt.getTime() + 60 * 60_000), blockedUntil: new Date(blockedUntil.getTime() + 60 * 60_000), status: "CONFIRMED", cancelToken: "tok-jordan" }, select: { id: true } });
+  });
+
+  afterAll(async () => {
+    await resetDb(prisma);
+    await prisma.$disconnect();
+    if (prevDb === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = prevDb;
+    if (prevSecret === undefined) delete process.env.SESSION_SECRET; else process.env.SESSION_SECRET = prevSecret;
+  });
+
+  it("authenticates valid staff and rejects invalid password", async () => {
+    const ok = await authenticateStaff("owner@test.com", "password123");
+    expect(ok?.role).toBe("OWNER");
+    const bad = await authenticateStaff("owner@test.com", "wrong");
+    expect(bad).toBeNull();
+  });
+
+  it("creates and reads session token", async () => {
+    const token = await createSessionToken({ id: owner.id, email: owner.email, name: owner.name, role: "OWNER", businessId: owner.businessId, stylistId: null });
+    const session = await readSessionToken(token);
+    expect(session?.email).toBe("owner@test.com");
+    expect(session?.role).toBe("OWNER");
+  });
+
+  it("scopes staff booking listing by role", async () => {
+    const ownerBookings = await listStaffBookings({ ...owner, role: "OWNER" }, {});
+    expect(ownerBookings).toHaveLength(2);
+    const mayaBookings = await listStaffBookings({ ...maya, role: "STYLIST" }, {});
+    expect(mayaBookings).toHaveLength(1);
+    expect(mayaBookings[0].id).toBe(bookingMaya.id);
+  });
+
+  it("forbids stylist from updating another stylist's booking", async () => {
+    await expect(updateStaffBookingStatus({ ...maya, role: "STYLIST" }, bookingJordan.id, "COMPLETED")).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("allows owner to update booking status", async () => {
+    const updated = await updateStaffBookingStatus({ ...owner, role: "OWNER" }, bookingMaya.id, "COMPLETED");
+    expect(updated.status).toBe("COMPLETED");
+  });
+});

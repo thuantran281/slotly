@@ -21,11 +21,13 @@ async function main() {
     data: { name: "Fade & Co.", slug: "fade-and-co", timezone: TZ },
   });
 
+  const bcrypt = await import("bcryptjs");
+  const ownerHash = await bcrypt.hash("password123", 10);
   await prisma.user.create({
     data: {
       businessId: business.id,
       email: "owner@fadeandco.test",
-      passwordHash: "seeded-hash-replace-with-managed-auth",
+      passwordHash: ownerHash,
       name: "Sam Owner",
       role: Role.OWNER,
     },
@@ -33,15 +35,24 @@ async function main() {
 
   const stylists = [];
   for (const data of [
-    { name: "Maya", color: "#e11d48" },
-    { name: "Jordan", color: "#2563eb" },
-    { name: "Alex", color: "#059669" },
+    { name: "Maya", color: "#e11d48", email: "maya@fadeandco.test" },
+    { name: "Jordan", color: "#2563eb", email: "jordan@fadeandco.test" },
+    { name: "Alex", color: "#059669", email: "alex@fadeandco.test" },
   ]) {
-    stylists.push(
-      await prisma.stylist.create({
-        data: { businessId: business.id, ...data },
-      }),
-    );
+    const stylist = await prisma.stylist.create({
+      data: { businessId: business.id, name: data.name, color: data.color },
+    });
+    stylists.push(stylist);
+    await prisma.user.create({
+      data: {
+        businessId: business.id,
+        email: data.email,
+        passwordHash: ownerHash,
+        name: data.name,
+        role: Role.STYLIST,
+        stylistId: stylist.id,
+      },
+    });
   }
 
   const services = [];

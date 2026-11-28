@@ -40,19 +40,22 @@ model User {
   passwordHash String
   name         String
   role         Role
+  stylistId    String?  @unique
+  stylist      Stylist? @relation(fields: [stylistId], references: [id])
 }
 
 model Stylist {
-  id          String             @id @default(cuid())
-  businessId  String
-  business    Business           @relation(fields: [businessId], references: [id])
-  name        String
-  color       String
-  isActive    Boolean            @default(true)
-  services    StylistService[]
+  id           String             @id @default(cuid())
+  businessId   String
+  business     Business           @relation(fields: [businessId], references: [id])
+  name         String
+  color        String
+  isActive     Boolean            @default(true)
+  services     StylistService[]
   availability AvailabilityRule[]
-  timeOff     TimeOff[]
-  bookings    Booking[]
+  timeOff      TimeOff[]
+  bookings     Booking[]
+  user         User?
 }
 
 model Service {
