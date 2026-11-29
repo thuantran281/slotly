@@ -10,8 +10,8 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 
 - [x] Create the Next.js (App Router) + TypeScript project
 - [x] Set up Postgres (Neon) and connect Prisma
-- [ ] Add auth (Clerk or Auth.js) and a protected route
-- [ ] Deploy "hello world" to Vercel
+- [x] Add staff auth and a protected route (custom JWT sessions; see [Decisions](DECISIONS.md))
+- [x] Deploy to Vercel
 - [x] Add `.env.example` and keep secrets out of git
 - [x] Initial README with run instructions
 
@@ -23,9 +23,9 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 
 - [x] Prisma models for `Business`, `Service`, `Stylist`, `StylistService`
 - [x] Migration + seed script (1 business, 3 stylists, 5 services)
-- [ ] Service CRUD (name, duration, buffer, price, active)
-- [ ] Stylist CRUD + assign services to stylists
-- [x] Zod validation on public API inputs (booking/admin CRUD validation pending)
+- [x] Service CRUD (name, duration, buffer, price, active)
+- [x] Stylist CRUD + assign services to stylists
+- [x] Zod validation on public and admin write endpoints
 
 **Done when:** you can create "Haircut — 30 min — 10 min buffer" and attach two stylists from the UI.
 
@@ -36,8 +36,8 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 - [x] Models for `AvailabilityRule`, `TimeOff`, `Booking`
 - [x] `lib/slots.ts` — pure `getAvailableSlots()` function
 - [x] `lib/timezone.ts` — IANA conversions (Luxon)
-- [ ] Availability rule editor (weekly, per stylist)
-- [ ] Time-off creation
+- [x] Availability rule editor (weekly, per stylist)
+- [x] Time-off creation
 - [x] Unit tests: normal day, buffer, overlap, past, lead time, advance window, **DST spring-forward**, **DST fall-back**
 
 **Done when:** the availability endpoint returns correct slots and the full test suite passes.
@@ -48,8 +48,8 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 
 - [x] Raw SQL migration with the `btree_gist` exclusion constraint (`no_overlap`)
 - [x] `POST /api/public/[slug]/bookings` inside a transaction; map constraint violation → `409`
-- [ ] Public booking flow UI (service → stylist → date → slot → details)
-- [ ] Confirmation email with the token link (dev log done; Resend in prod pending)
+- [x] Public booking flow UI (service → stylist → date → slot → details)
+- [ ] Confirmation email with the token link (dev log done; production email pending)
 - [x] Concurrency integration test: two parallel requests → one success, one `409` (opt-in via `TEST_DATABASE_URL`)
 
 **Done when:** you cannot double-book, even when firing requests in parallel, and a customer receives a confirmation.
@@ -76,7 +76,7 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 - [ ] Seed data that makes the demo look real
 - [ ] Playwright test: public booking end to end
 - [ ] README: architecture sketch, decisions, screenshots, live link
-- [ ] Final deploy + smoke test on a fresh browser
+- [x] Final deploy + HTTP smoke test (fresh-browser pass still pending)
 
 **Done when:** a stranger can book on the live site in under 60 seconds.
 
@@ -84,12 +84,12 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 
 ## Definition of done (whole project)
 
-- [ ] Live demo URL in the README
+- [x] Live demo URL in the README
 - [ ] Tests cover the slot engine and at least one end-to-end flow
-- [ ] No secrets in the repo; `.env.example` documented
-- [ ] Architecture sketch committed
-- [ ] Decision log kept up to date
-- [ ] Non-goals written down
+- [x] No secrets in the repo; `.env.example` documented
+- [x] Architecture sketch committed
+- [x] Decision log kept up to date
+- [x] Non-goals written down
 
 ---
 
@@ -100,6 +100,7 @@ Add one row per week (or per meaningful session).
 | Date | Shipped | Blockers / notes |
 |---|---|---|
 | 2026-11-28 | Neon connected/migrated; public read APIs; `POST /api/public/[slug]/bookings`; unit tests + integration concurrency test | Rotate Neon password if chat/log shared; `TEST_DATABASE_URL` required for integration tests; delete temp test branch when done |
+| 2026-11-29 | Week calendar view committed (`9d15f27`); MVP live at https://slotly-theta-seven.vercel.app/; smoke checks pass; docs/decision log updated | Production confirmation email and Playwright E2E still pending |
 | | | |
 | | | |
 | | | |

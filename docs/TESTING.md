@@ -84,9 +84,11 @@ Use a seeded test account and fixed seed data. Don't test every button.
 A tiny script against the live URL with `BASE_URL` set:
 
 - `GET /` → 200
+- `GET /api/health` → `{"ok":true}`
 - `GET /api/public/fade-and-co/services` → 200 and at least one service
+- `GET /book/fade-and-co` → 200
 
-Run it manually after each deploy, or as `npm run smoke`. It's a safety net, not a test suite.
+Run it with `BASE_URL=https://slotly-theta-seven.vercel.app/ npm run smoke`. It's a safety net, not a test suite.
 
 ---
 
@@ -106,8 +108,8 @@ Leave k6, load tests, and dashboards to the **DevOps capstone**, where they belo
 
 ```json
 {
-  "test": "vitest run tests/unit tests/integration",
-  "test:unit": "vitest run tests/unit",
+  "test": "vitest run tests/unit",
+  "test:integration": "vitest run --config vitest.integration.config.mts",
   "test:e2e": "playwright test",
   "smoke": "node scripts/smoke.mjs"
 }
@@ -132,10 +134,10 @@ CI can run `npm test` on pull requests later. In phase 1, running locally is eno
 
 ## 9. Definition of done
 
-- [ ] ~20 unit tests pass, covering every Must business rule
+- [x] ~20 unit tests pass, covering every Must business rule (18 passing)
 - [ ] 7 integration tests pass, including the concurrent-booking test
 - [ ] 3 Playwright journeys pass
-- [ ] Smoke check passes on the live URL
+- [x] Smoke check passes on the live URL
 - [ ] One measured availability latency recorded in the README
 
 If all of these are true, testing is done. More tests at this stage are scope creep.

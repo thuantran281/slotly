@@ -44,7 +44,7 @@ What to say, and what to be ready to show.
 
 ## 60-second demo script
 
-1. Open the live public page. Pick **Haircut**, then **any stylist**, then a date.
+1. Open the live public page. Pick **Haircut**, then a stylist, then a date.
 2. Point out the slot grid and say, "these come from the pure slot engine."
 3. Book with a test email. Show the confirmation page.
 4. Open the emailed token link. Reschedule to a different slot.
@@ -57,7 +57,7 @@ What to say, and what to be ready to show.
 ## Things to be honest about
 
 - It is a **single-business** app; multi-tenancy was out of scope.
-- Auth is delegated to a managed provider; you did not implement password hashing yourself.
+- Auth is a small custom JWT-session layer using bcrypt for password hashing; it is not a managed auth provider.
 - There is no payment flow; the price is display-only.
 - Hosting is managed (Vercel + managed Postgres), not self-operated infrastructure.
 

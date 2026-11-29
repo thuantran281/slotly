@@ -18,6 +18,8 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] Week calendar dashboard view (FR-12)
 - [x] MVP deployed
 
+**Live demo:** https://slotly-theta-seven.vercel.app/
+
 ## Quick facts
 
 | | |
@@ -34,6 +36,7 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [Spec](docs/SPEC.md) — roles, flows, data model, slot algorithm, API, screens
 - [Testing](docs/TESTING.md) — what to test, what to skip, and why
 - [Roadmap](docs/ROADMAP.md) — 6-week plan and progress tracker
+- [Decision log](docs/DECISIONS.md) — durable build/operational choices
 - [Interview notes](docs/INTERVIEW-NOTES.md) — talking points and demo script
 - [DevOps capstone](docs/DEVOPS-CAPSTONE.md) — optional extension on top of this app
 
@@ -61,4 +64,12 @@ npm run typecheck        # TypeScript
 npm test                 # Unit tests (tests/unit)
 npm run test:integration # Integration tests; requires TEST_DATABASE_URL
 npm run build            # Production build
+npm run smoke            # defaults to http://localhost:3000
+```
+
+For the live site, set `BASE_URL` first:
+
+```powershell
+$env:BASE_URL = "https://slotly-theta-seven.vercel.app"
+npm run smoke
 ```
