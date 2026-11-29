@@ -15,7 +15,8 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] Public booking UI (`/book/[slug]`)
 - [x] Manage booking flow (`/b/[token]`, cancel/reschedule with 24h cutoff)
 - [x] Staff auth/dashboard (session login, protected `/dashboard`, role-filtered bookings, mark completed/no-show)
-- [ ] MVP deployed
+- [x] Week calendar dashboard view (FR-12)
+- [x] MVP deployed
 
 ## Quick facts
 

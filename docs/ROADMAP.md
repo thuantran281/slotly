@@ -61,6 +61,7 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 - [x] `/b/[token]` page: view, cancel, reschedule
 - [x] Enforce the cancellation cutoff (24h) server-side
 - [x] Dashboard booking list with week/status/stylist filters
+- [x] Week calendar view in dashboard (FR-12)
 - [x] Mark `COMPLETED` / `NO_SHOW`
 - [x] Role checks: stylist sees only own schedule; owner sees all (server-enforced)
 

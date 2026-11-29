@@ -15,8 +15,14 @@ type Booking = {
   stylist: { id: string; name: string; color: string };
 };
 
+type View = "list" | "week";
+
 function fmt(iso: string) {
   return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+}
+
+function fmtTime(iso: string) {
+  return new Intl.DateTimeFormat("en-US", { timeStyle: "short" }).format(new Date(iso));
 }
 
 function startOfWeek(d: Date) {
@@ -27,6 +33,18 @@ function startOfWeek(d: Date) {
   return x;
 }
 
+function sameDay(a: Date, b: Date) {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+const STATUS_STYLES: Record<Booking["status"], string> = {
+  PENDING: "bg-amber-100 text-amber-800 ring-amber-200",
+  CONFIRMED: "bg-emerald-100 text-emerald-800 ring-emerald-200",
+  CANCELLED: "bg-zinc-100 text-zinc-600 ring-zinc-200",
+  COMPLETED: "bg-sky-100 text-sky-800 ring-sky-200",
+  NO_SHOW: "bg-red-100 text-red-800 ring-red-200",
+};
+
 export function DashboardClient({ session }: { session: SessionUser }) {
   const router = useRouter();
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -35,12 +53,22 @@ export function DashboardClient({ session }: { session: SessionUser }) {
   const [status, setStatus] = useState("");
   const [stylistId, setStylistId] = useState("");
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
+  const [view, setView] = useState<View>("list");
 
   const weekEnd = useMemo(() => {
     const d = new Date(weekStart);
     d.setDate(d.getDate() + 7);
     return d;
   }, [weekStart]);
+
+  const days = useMemo(
+    () => Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(weekStart);
+      d.setDate(d.getDate() + i);
+      return d;
+    }),
+    [weekStart],
+  );
 
   async function load() {
     setLoading(true);
@@ -89,6 +117,14 @@ export function DashboardClient({ session }: { session: SessionUser }) {
     return [...map.values()];
   }, [bookings]);
 
+  const bookingsByDay = useMemo(() => {
+    return days.map((day) =>
+      bookings
+        .filter((b) => sameDay(new Date(b.startsAt), day))
+        .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()),
+    );
+  }, [bookings, days]);
+
   return (
     <main className="min-h-screen bg-zinc-50 px-6 py-10 text-zinc-900">
       <div className="mx-auto max-w-6xl">
@@ -131,48 +167,116 @@ export function DashboardClient({ session }: { session: SessionUser }) {
               </select>
             </label>
           )}
-          <div className="flex items-end text-sm text-zinc-500">{weekStart.toLocaleDateString()} - {new Date(weekEnd.getTime() - 1).toLocaleDateString()}</div>
+          <div className="flex items-end justify-between gap-2 text-sm text-zinc-500">
+            <span>{weekStart.toLocaleDateString()} - {new Date(weekEnd.getTime() - 1).toLocaleDateString()}</span>
+          </div>
+        </div>
+
+        <div className="mt-4 flex gap-2">
+          <button
+            onClick={() => setView("list")}
+            className={`rounded-lg px-3 py-2 text-sm font-medium ring-1 ${view === "list" ? "bg-zinc-900 text-white ring-zinc-900" : "bg-white text-zinc-700 ring-zinc-300"}`}
+          >
+            List
+          </button>
+          <button
+            onClick={() => setView("week")}
+            className={`rounded-lg px-3 py-2 text-sm font-medium ring-1 ${view === "week" ? "bg-zinc-900 text-white ring-zinc-900" : "bg-white text-zinc-700 ring-zinc-300"}`}
+          >
+            Week
+          </button>
         </div>
 
         {error && <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
-        <div className="mt-6 overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-zinc-200">
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-zinc-50 text-zinc-600">
-              <tr>
-                <th className="px-4 py-3">When</th>
-                <th className="px-4 py-3">Customer</th>
-                <th className="px-4 py-3">Service</th>
-                <th className="px-4 py-3">Stylist</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td className="px-4 py-6 text-zinc-500" colSpan={6}>Loading...</td></tr>
-              ) : bookings.length === 0 ? (
-                <tr><td className="px-4 py-6 text-zinc-500" colSpan={6}>No bookings in this range.</td></tr>
-              ) : bookings.map((b) => (
-                <tr key={b.id} className="border-t border-zinc-100 align-top">
-                  <td className="px-4 py-3">{fmt(b.startsAt)}</td>
-                  <td className="px-4 py-3"><div className="font-medium">{b.customer.name}</div><div className="text-zinc-500">{b.customer.email}</div></td>
-                  <td className="px-4 py-3">{b.service.name}</td>
-                  <td className="px-4 py-3"><span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: b.stylist.color }} />{b.stylist.name}</span></td>
-                  <td className="px-4 py-3">{b.status}</td>
-                  <td className="px-4 py-3">
-                    {b.status === "CONFIRMED" ? (
-                      <div className="flex gap-2">
-                        <button onClick={() => void setBookingStatus(b.id, "COMPLETED")} className="rounded-md border border-zinc-300 px-2 py-1 text-xs">Complete</button>
-                        <button onClick={() => void setBookingStatus(b.id, "NO_SHOW")} className="rounded-md border border-zinc-300 px-2 py-1 text-xs">No-show</button>
-                      </div>
-                    ) : <span className="text-zinc-400">—</span>}
-                  </td>
+        {view === "list" ? (
+          <div className="mt-6 overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-zinc-200">
+            <table className="min-w-full text-left text-sm">
+              <thead className="bg-zinc-50 text-zinc-600">
+                <tr>
+                  <th className="px-4 py-3">When</th>
+                  <th className="px-4 py-3">Customer</th>
+                  <th className="px-4 py-3">Service</th>
+                  <th className="px-4 py-3">Stylist</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr><td className="px-4 py-6 text-zinc-500" colSpan={6}>Loading...</td></tr>
+                ) : bookings.length === 0 ? (
+                  <tr><td className="px-4 py-6 text-zinc-500" colSpan={6}>No bookings in this range.</td></tr>
+                ) : bookings.map((b) => (
+                  <tr key={b.id} className="border-t border-zinc-100 align-top">
+                    <td className="px-4 py-3">{fmt(b.startsAt)}</td>
+                    <td className="px-4 py-3"><div className="font-medium">{b.customer.name}</div><div className="text-zinc-500">{b.customer.email}</div></td>
+                    <td className="px-4 py-3">{b.service.name}</td>
+                    <td className="px-4 py-3"><span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: b.stylist.color }} />{b.stylist.name}</span></td>
+                    <td className="px-4 py-3">{b.status}</td>
+                    <td className="px-4 py-3">
+                      {b.status === "CONFIRMED" ? (
+                        <div className="flex gap-2">
+                          <button onClick={() => void setBookingStatus(b.id, "COMPLETED")} className="rounded-md border border-zinc-300 px-2 py-1 text-xs">Complete</button>
+                          <button onClick={() => void setBookingStatus(b.id, "NO_SHOW")} className="rounded-md border border-zinc-300 px-2 py-1 text-xs">No-show</button>
+                        </div>
+                      ) : <span className="text-zinc-400">—</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="mt-6 overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-zinc-200">
+            {loading ? (
+              <div className="px-4 py-6 text-sm text-zinc-500">Loading...</div>
+            ) : (
+              <div className="grid min-w-[980px] grid-cols-7 divide-x divide-zinc-200">
+                {days.map((day, i) => {
+                  const dayBookings = bookingsByDay[i];
+                  const isToday = sameDay(day, new Date());
+                  return (
+                    <div key={day.toISOString()} className="min-h-[220px]">
+                      <div className={`border-b border-zinc-200 px-3 py-2 ${isToday ? "bg-rose-50" : "bg-zinc-50"}`}>
+                        <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+                          {day.toLocaleDateString("en-US", { weekday: "short" })}
+                        </div>
+                        <div className={`text-sm font-medium ${isToday ? "text-rose-700" : "text-zinc-800"}`}>
+                          {day.toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                        </div>
+                      </div>
+                      <div className="space-y-2 p-2">
+                        {dayBookings.length === 0 ? (
+                          <div className="px-1 py-2 text-xs text-zinc-400">No bookings</div>
+                        ) : dayBookings.map((b) => (
+                          <div key={b.id} className="rounded-lg border border-zinc-200 bg-white p-2 text-xs shadow-sm">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-medium text-zinc-800">{fmtTime(b.startsAt)}</span>
+                              <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ${STATUS_STYLES[b.status]}`}>{b.status}</span>
+                            </div>
+                            <div className="mt-1 font-medium text-zinc-900">{b.customer.name}</div>
+                            <div className="text-zinc-600">{b.service.name}</div>
+                            <div className="mt-1 inline-flex items-center gap-1 text-zinc-600">
+                              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: b.stylist.color }} />
+                              {b.stylist.name}
+                            </div>
+                            {b.status === "CONFIRMED" && (
+                              <div className="mt-2 flex gap-1">
+                                <button onClick={() => void setBookingStatus(b.id, "COMPLETED")} className="rounded border border-zinc-300 px-1.5 py-0.5">Complete</button>
+                                <button onClick={() => void setBookingStatus(b.id, "NO_SHOW")} className="rounded border border-zinc-300 px-1.5 py-0.5">No-show</button>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </main>
   );
