@@ -16,6 +16,7 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] Manage booking flow (`/b/[token]`, cancel/reschedule with 24h cutoff)
 - [x] Staff auth/dashboard (session login, protected `/dashboard`, role-filtered bookings, mark completed/no-show)
 - [x] Week calendar dashboard view (FR-12)
+- [x] Confirmation email integration (Resend; configure env vars in Vercel)
 - [x] MVP deployed
 
 **Live demo:** https://slotly-theta-seven.vercel.app/
@@ -56,6 +57,22 @@ npx prisma migrate deploy
 npx prisma db seed
 npm run dev
 ```
+
+### Email configuration
+
+Booking confirmations are sent with Resend. Add these to `.env` locally and to the Vercel project:
+
+```text
+RESEND_API_KEY=re_...
+BOOKING_FROM_EMAIL=bookings@yourdomain.com
+SITE_URL=https://slotly-theta-seven.vercel.app
+```
+
+`BOOKING_FROM_EMAIL` should be the bare sender address only. The app adds the `Slotly` display name when sending. Use `onboarding@resend.dev` while testing without a verified domain.
+
+`SITE_URL` is server-only; do not add a `NEXT_PUBLIC_` prefix because this value is only needed for emailed links.
+
+If email is not configured, local development logs the confirmation instead. Production logs an error and still creates the booking so a provider outage cannot block the booking flow.
 
 ## Scripts
 

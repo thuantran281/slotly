@@ -49,7 +49,7 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 - [x] Raw SQL migration with the `btree_gist` exclusion constraint (`no_overlap`)
 - [x] `POST /api/public/[slug]/bookings` inside a transaction; map constraint violation → `409`
 - [x] Public booking flow UI (service → stylist → date → slot → details)
-- [ ] Confirmation email with the token link (dev log done; production email pending)
+- [x] Confirmation email with the token link via Resend (configure `RESEND_API_KEY`, `BOOKING_FROM_EMAIL`, and `SITE_URL` in Vercel)
 - [x] Concurrency integration test: two parallel requests → one success, one `409` (opt-in via `TEST_DATABASE_URL`)
 
 **Done when:** you cannot double-book, even when firing requests in parallel, and a customer receives a confirmation.
@@ -100,7 +100,8 @@ Add one row per week (or per meaningful session).
 | Date | Shipped | Blockers / notes |
 |---|---|---|
 | 2026-11-28 | Neon connected/migrated; public read APIs; `POST /api/public/[slug]/bookings`; unit tests + integration concurrency test | Rotate Neon password if chat/log shared; `TEST_DATABASE_URL` required for integration tests; delete temp test branch when done |
-| 2026-11-29 | Week calendar view committed (`9d15f27`); MVP live at https://slotly-theta-seven.vercel.app/; smoke checks pass; docs/decision log updated | Production confirmation email and Playwright E2E still pending |
+| 2026-11-29 | Week calendar view committed (`9d15f27`); MVP live at https://slotly-theta-seven.vercel.app/; smoke checks pass; docs/decision log updated | Playwright E2E still pending |
+| 2026-11-30 | Resend confirmation email implemented; production logs no longer expose manage tokens | Add Resend env vars in Vercel and verify one live booking email; Playwright E2E still pending |
 | | | |
 | | | |
 | | | |

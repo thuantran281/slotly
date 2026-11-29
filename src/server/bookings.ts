@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { getAvailableSlots } from "@/lib/slots";
 import { businessZone } from "@/lib/timezone";
 import type { CreateBookingInput } from "@/lib/schemas";
+import { sendBookingConfirmation } from "@/server/email";
 import { DateTime } from "luxon";
 
 export class BookingError extends Error {
@@ -53,7 +54,7 @@ export async function createPublicBooking(
 ): Promise<CreateBookingResult> {
   const business = await prisma.business.findUnique({
     where: { slug },
-    select: { id: true, timezone: true },
+    select: { id: true, name: true, timezone: true },
   });
   if (!business) throw new BookingError(404, "Business not found");
 
@@ -67,6 +68,7 @@ export async function createPublicBooking(
       where: { id: input.serviceId, businessId: business.id, isActive: true },
       select: {
         id: true,
+        name: true,
         durationMin: true,
         bufferAfterMin: true,
         priceCents: true,
@@ -76,6 +78,7 @@ export async function createPublicBooking(
       where: { id: input.stylistId, businessId: business.id, isActive: true },
       select: {
         id: true,
+        name: true,
         services: { where: { serviceId: input.serviceId }, select: { serviceId: true } },
         availability: { select: { weekday: true, startTime: true, endTime: true } },
       },
@@ -194,9 +197,26 @@ export async function createPublicBooking(
     throw error;
   }
 
-  console.log(
-    `[booking] confirmation: booking=${booking.id} email=${normalizedEmail} manage=/b/${booking.cancelToken}`,
-  );
+  const managePath = `/b/${booking.cancelToken}`;
+
+  try {
+    await sendBookingConfirmation({
+      bookingId: booking.id,
+      to: normalizedEmail,
+      customerName: input.customer.name,
+      businessName: business.name,
+      serviceName: service.name,
+      stylistName: stylist.name,
+      startsAt: booking.startsAt,
+      timezone: business.timezone,
+      managePath,
+    });
+  } catch (error) {
+    console.error("[booking] confirmation email failed", {
+      bookingId: booking.id,
+      error: error instanceof Error ? error.message : "unknown error",
+    });
+  }
 
   return {
     booking: {
@@ -206,7 +226,7 @@ export async function createPublicBooking(
       endsAt: booking.endsAt.toISOString(),
       blockedUntil: booking.blockedUntil.toISOString(),
       cancelToken: booking.cancelToken,
-      managePath: `/b/${booking.cancelToken}`,
+      managePath,
     },
   };
 }
