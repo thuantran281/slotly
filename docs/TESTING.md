@@ -134,7 +134,7 @@ CI can run `npm test` on pull requests later. In phase 1, running locally is eno
 
 ## 9. Definition of done
 
-- [x] ~20 unit tests pass, covering every Must business rule (18 passing)
+- [x] Unit tests pass, covering every Must business rule (29 passing, including DST and business-zone day ranges)
 - [ ] 7 integration tests pass, including the concurrent-booking test
 - [ ] 3 Playwright journeys pass
 - [x] Smoke check passes on the live URL

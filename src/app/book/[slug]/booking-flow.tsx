@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { dayRangeInZone, resolveTimeZone, todayInZone } from "@/lib/day-range";
 
 type Service = {
   id: string;
@@ -49,20 +50,6 @@ function formatTime(iso: string, tz: string) {
   }).format(new Date(iso));
 }
 
-function toDateInputValue(date: Date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
-function dateRangeForDay(day: string) {
-  const from = new Date(`${day}T00:00:00`);
-  const to = new Date(from);
-  to.setDate(to.getDate() + 1);
-  return { from: from.toISOString(), to: to.toISOString() };
-}
-
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
   const data = (await res.json()) as T & { error?: string };
@@ -80,7 +67,8 @@ export function BookingFlow({ slug }: { slug: string }) {
 
   const [serviceId, setServiceId] = useState("");
   const [stylistId, setStylistId] = useState("");
-  const [day, setDay] = useState(() => toDateInputValue(new Date()));
+  const [day, setDay] = useState("");
+  const [timeZone, setTimeZone] = useState(() => resolveTimeZone());
   const [startsAt, setStartsAt] = useState("");
 
   const [name, setName] = useState("");
@@ -108,10 +96,15 @@ export function BookingFlow({ slug }: { slug: string }) {
     let active = true;
     setLoadingServices(true);
     setError(null);
-    getJson<{ services: Service[] }>(`/api/public/${slug}/services`)
+    getJson<{ services: Service[]; timezone: string }>(
+      `/api/public/${slug}/services`,
+    )
       .then((data) => {
         if (!active) return;
         setServices(data.services);
+        const zone = resolveTimeZone(data.timezone);
+        setTimeZone(zone);
+        setDay((current) => current || todayInZone(zone));
       })
       .catch((e: unknown) => {
         if (!active) return;
@@ -165,21 +158,19 @@ export function BookingFlow({ slug }: { slug: string }) {
     setLoadingSlots(true);
     setError(null);
     setStartsAt("");
-    const { from, to } = dateRangeForDay(day);
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const { from, to } = dayRangeInZone(day, timeZone);
     const params = new URLSearchParams({
       stylistId,
       serviceId,
       from,
       to,
-      tz,
     });
     getJson<{ tz: string; slots: string[] }>(
       `/api/public/${slug}/availability?${params.toString()}`,
     )
       .then((data) => {
         if (!active) return;
-        setSlotsTz(data.tz || tz);
+        setSlotsTz(data.tz || timeZone);
         setSlots(data.slots);
       })
       .catch((e: unknown) => {
@@ -192,7 +183,7 @@ export function BookingFlow({ slug }: { slug: string }) {
     return () => {
       active = false;
     };
-  }, [slug, serviceId, stylistId, day]);
+  }, [slug, serviceId, stylistId, day, timeZone]);
 
   async function submit() {
     if (!serviceId || !stylistId || !startsAt) return;
@@ -362,6 +353,9 @@ export function BookingFlow({ slug }: { slug: string }) {
                     className="mt-1 block w-full rounded-lg border border-zinc-300 px-3 py-2 sm:w-56"
                   />
                 </label>
+                <p className="mt-2 text-xs text-zinc-500">
+                  Times shown in {timeZone}.
+                </p>
                 <div className="mt-4">
                   {loadingSlots ? (
                     <p className="text-sm text-zinc-500">Loading available times...</p>

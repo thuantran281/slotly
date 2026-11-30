@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { dateInZone, dayRangeInZone } from "@/lib/day-range";
 
 type BookingView = {
   booking: {
@@ -25,18 +26,6 @@ function formatDateTime(iso: string, tz: string) {
 function formatTime(iso: string, tz: string) {
   return new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: tz }).format(new Date(iso));
 }
-function toDateInputValue(date: Date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-function dateRangeForDay(day: string) {
-  const from = new Date(`${day}T00:00:00`);
-  const to = new Date(from);
-  to.setDate(to.getDate() + 1);
-  return { from: from.toISOString(), to: to.toISOString() };
-}
 
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
@@ -52,7 +41,7 @@ export function ManageBooking({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
 
   const [rescheduling, setRescheduling] = useState(false);
-  const [day, setDay] = useState(() => toDateInputValue(new Date()));
+  const [day, setDay] = useState("");
   const [slots, setSlots] = useState<string[]>([]);
   const [slotsTz, setSlotsTz] = useState("UTC");
   const [loadingSlots, setLoadingSlots] = useState(false);
@@ -65,7 +54,7 @@ export function ManageBooking({ token }: { token: string }) {
       const data = await getJson<BookingView>(`/api/public/bookings/${encodeURIComponent(token)}`);
       setView(data);
       setSlotsTz(data.business.timezone);
-      setDay(toDateInputValue(new Date(data.booking.startsAt)));
+      setDay(dateInZone(new Date(data.booking.startsAt), data.business.timezone));
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load booking");
     } finally {
@@ -79,26 +68,24 @@ export function ManageBooking({ token }: { token: string }) {
   }, [token]);
 
   useEffect(() => {
-    if (!rescheduling || !view) return;
+    if (!rescheduling || !view || !day) return;
     let active = true;
     setLoadingSlots(true);
     setError(null);
     setNewStartsAt("");
-    const { from, to } = dateRangeForDay(day);
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const { from, to } = dayRangeInZone(day, view.business.timezone);
     const params = new URLSearchParams({
       stylistId: view.stylist.id,
       serviceId: view.service.id,
       from,
       to,
-      tz,
     });
     getJson<{ tz: string; slots: string[] }>(
       `/api/public/${view.business.slug}/availability?${params.toString()}`,
     )
       .then((data) => {
         if (!active) return;
-        setSlotsTz(data.tz || tz);
+        setSlotsTz(data.tz || view.business.timezone);
         setSlots(data.slots);
       })
       .catch((e: unknown) => {
@@ -212,6 +199,7 @@ export function ManageBooking({ token }: { token: string }) {
               <span className="text-zinc-700">Date</span>
               <input type="date" value={day} onChange={(e) => setDay(e.target.value)} className="mt-1 block rounded-lg border border-zinc-300 px-3 py-2" />
             </label>
+            <p className="mt-2 text-xs text-zinc-500">Times shown in {slotsTz}.</p>
             <div className="mt-4">
               {loadingSlots ? (
                 <p className="text-sm text-zinc-500">Loading available times...</p>

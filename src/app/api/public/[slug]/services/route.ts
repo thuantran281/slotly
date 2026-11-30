@@ -9,6 +9,7 @@ export async function GET(
   const business = await prisma.business.findUnique({
     where: { slug },
     select: {
+      timezone: true,
       services: {
         where: { isActive: true },
         select: {
@@ -27,5 +28,5 @@ export async function GET(
     return Response.json({ error: "Business not found" }, { status: 404 });
   }
 
-  return Response.json({ services: business.services });
+  return Response.json({ services: business.services, timezone: business.timezone });
 }
