@@ -71,7 +71,7 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 
 ## Week 6 — Polish & ship
 
-- [ ] Time-zone rendering everywhere ("2:00 PM your time")
+- [x] Time-zone rendering everywhere ("2:00 PM your time") — shown in salon time with an explicit zone label
 - [ ] Empty states, loading states, error messages
 - [ ] Seed data that makes the demo look real
 - [ ] Playwright test: public booking end to end
@@ -102,6 +102,7 @@ Add one row per week (or per meaningful session).
 | 2026-11-28 | Neon connected/migrated; public read APIs; `POST /api/public/[slug]/bookings`; unit tests + integration concurrency test | Rotate Neon password if chat/log shared; `TEST_DATABASE_URL` required for integration tests; delete temp test branch when done |
 | 2026-11-29 | Week calendar view committed (`9d15f27`); MVP live at https://slotly-theta-seven.vercel.app/; smoke checks pass; docs/decision log updated | Playwright E2E still pending |
 | 2026-11-30 | Resend confirmation email implemented; production logs no longer expose manage tokens | Add Resend env vars in Vercel and verify one live booking email; Playwright E2E still pending |
+| 2026-11-30 | Availability days and all staff/customer time rendering now use the business zone (`src/lib/day-range.ts`); dashboard week start fixed east of UTC | Playwright E2E still pending |
 | | | |
 | | | |
 | | | |

@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  addDaysToDay,
   dateInZone,
   dayRangeInZone,
+  daySpanInZone,
+  formatDayLabel,
   resolveTimeZone,
+  startOfWeekDay,
   todayInZone,
+  wallTimeToInstant,
 } from "../../src/lib/day-range";
 
 describe("dayRangeInZone", () => {
@@ -77,5 +82,58 @@ describe("resolveTimeZone", () => {
   it("keeps valid zones and falls back for invalid ones", () => {
     expect(resolveTimeZone("America/New_York")).toBe("America/New_York");
     expect(resolveTimeZone("Not/AZone")).not.toBe("Not/AZone");
+  });
+});
+
+describe("calendar day arithmetic", () => {
+  it("adds days across month and year boundaries", () => {
+    expect(addDaysToDay("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDaysToDay("2026-03-01", -1)).toBe("2026-02-28");
+    expect(addDaysToDay("2026-12-01", 7)).toBe("2026-12-08");
+  });
+
+  it("snaps to the Sunday that starts the week", () => {
+    // 2026-12-01 is a Tuesday.
+    expect(startOfWeekDay("2026-12-01")).toBe("2026-11-29");
+    expect(startOfWeekDay("2026-11-29")).toBe("2026-11-29");
+  });
+
+  it("builds multi-day spans for the dashboard week", () => {
+    const { from, to } = daySpanInZone("2026-11-29", 7, "America/New_York");
+    expect(from).toBe("2026-11-29T05:00:00.000Z");
+    expect(to).toBe("2026-12-06T05:00:00.000Z");
+  });
+});
+
+describe("wallTimeToInstant", () => {
+  it("converts business wall time to UTC", () => {
+    expect(wallTimeToInstant("2026-12-01T09:00", "America/New_York").toISOString()).toBe(
+      "2026-12-01T14:00:00.000Z",
+    );
+  });
+
+  it("uses the first occurrence of an ambiguous fall-back time", () => {
+    // 2026-11-01 01:30 happens twice in New York (EDT then EST).
+    expect(wallTimeToInstant("2026-11-01T01:30", "America/New_York").toISOString()).toBe(
+      "2026-11-01T05:30:00.000Z",
+    );
+  });
+
+  it("resolves a skipped spring-forward time to the next real instant", () => {
+    // 2026-03-08 02:30 does not exist in New York.
+    expect(wallTimeToInstant("2026-03-08T02:30", "America/New_York").toISOString()).toBe(
+      "2026-03-08T07:30:00.000Z",
+    );
+  });
+
+  it("rejects malformed input", () => {
+    expect(() => wallTimeToInstant("2026-12-01", "America/New_York")).toThrow(RangeError);
+  });
+});
+
+describe("formatDayLabel", () => {
+  it("formats a calendar day without shifting it", () => {
+    expect(formatDayLabel("2026-12-01", { weekday: "short" })).toBe("Tue");
+    expect(formatDayLabel("2026-12-01", { month: "short", day: "numeric" })).toBe("Dec 1");
   });
 });

@@ -2,13 +2,22 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { wallTimeToInstant } from "@/lib/day-range";
 
 type Rule = { id?: string; weekday: number; startTime: string; endTime: string };
 type TimeOff = { id: string; startsAt: string; endsAt: string; reason: string | null };
 type Stylist = { id: string; name: string; availability: Rule[]; timeOff: TimeOff[] };
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function AvailabilityClient() {
+function formatDateTime(iso: string, timeZone: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone,
+  }).format(new Date(iso));
+}
+
+export function AvailabilityClient({ timeZone }: { timeZone: string }) {
   const [stylists, setStylists] = useState<Stylist[]>([]);
   const [selected, setSelected] = useState("");
   const [rules, setRules] = useState<Rule[]>([]);
@@ -46,7 +55,17 @@ export function AvailabilityClient() {
 
   async function addTimeOff(e: React.FormEvent) {
     e.preventDefault(); setError(null);
-    const res = await fetch(`/api/stylists/${selected}/time-off`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ startsAt: new Date(newOff.startsAt).toISOString(), endsAt: new Date(newOff.endsAt).toISOString(), reason: newOff.reason || undefined }) });
+    if (!newOff.startsAt || !newOff.endsAt) { setError("Pick a start and end time."); return; }
+    let startsAt: Date;
+    let endsAt: Date;
+    try {
+      startsAt = wallTimeToInstant(newOff.startsAt, timeZone);
+      endsAt = wallTimeToInstant(newOff.endsAt, timeZone);
+    } catch {
+      setError("Invalid date or time.");
+      return;
+    }
+    const res = await fetch(`/api/stylists/${selected}/time-off`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), reason: newOff.reason || undefined }) });
     const data = await res.json();
     if (!res.ok) { setError(data.error || "Add time off failed"); return; }
     setNewOff({ startsAt: "", endsAt: "", reason: "" });
@@ -70,6 +89,7 @@ export function AvailabilityClient() {
           <label className="text-sm">Stylist <select className="ml-2 rounded border px-2 py-1" value={selected} onChange={(e) => setSelected(e.target.value)}>{stylists.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
 
           <h2 className="mt-6 font-semibold">Weekly rules</h2>
+          <p className="mt-1 text-xs text-zinc-500">Wall-clock times in {timeZone}.</p>
           <div className="mt-2 space-y-2">
             {rules.map((r, i) => (
               <div key={i} className="flex flex-wrap gap-2 items-center text-sm">
@@ -90,6 +110,7 @@ export function AvailabilityClient() {
           </div>
 
           <h2 className="mt-8 font-semibold">Time off</h2>
+          <p className="mt-1 text-xs text-zinc-500">Entered in {timeZone}.</p>
           <form onSubmit={addTimeOff} className="mt-2 flex flex-wrap gap-2 text-sm">
             <input className="rounded border px-2 py-1" type="datetime-local" value={newOff.startsAt} onChange={(e) => setNewOff({ ...newOff, startsAt: e.target.value })} required />
             <input className="rounded border px-2 py-1" type="datetime-local" value={newOff.endsAt} onChange={(e) => setNewOff({ ...newOff, endsAt: e.target.value })} required />
@@ -99,7 +120,7 @@ export function AvailabilityClient() {
           <div className="mt-3 space-y-2 text-sm">
             {timeOff.map((t) => (
               <div key={t.id} className="flex items-center justify-between rounded border border-zinc-200 px-3 py-2">
-                <div>{new Date(t.startsAt).toLocaleString()} - {new Date(t.endsAt).toLocaleString()} {t.reason ? `(${t.reason})` : ""}</div>
+                <div>{formatDateTime(t.startsAt, timeZone)} - {formatDateTime(t.endsAt, timeZone)} {t.reason ? `(${t.reason})` : ""}</div>
                 <button onClick={() => void removeTimeOff(t.id)} className="text-red-600">Delete</button>
               </div>
             ))}

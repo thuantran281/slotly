@@ -2,6 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  addDaysToDay,
+  dateInZone,
+  daySpanInZone,
+  formatDayLabel,
+  startOfWeekDay,
+  todayInZone,
+} from "@/lib/day-range";
 import type { SessionUser } from "@/lib/auth";
 
 type Booking = {
@@ -17,24 +25,18 @@ type Booking = {
 
 type View = "list" | "week";
 
-function fmt(iso: string) {
-  return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+function fmt(iso: string, timeZone: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone,
+  }).format(new Date(iso));
 }
 
-function fmtTime(iso: string) {
-  return new Intl.DateTimeFormat("en-US", { timeStyle: "short" }).format(new Date(iso));
-}
-
-function startOfWeek(d: Date) {
-  const x = new Date(d);
-  const day = x.getDay();
-  x.setDate(x.getDate() - day);
-  x.setHours(0, 0, 0, 0);
-  return x;
-}
-
-function sameDay(a: Date, b: Date) {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+function fmtTime(iso: string, timeZone: string) {
+  return new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone }).format(
+    new Date(iso),
+  );
 }
 
 const STATUS_STYLES: Record<Booking["status"], string> = {
@@ -45,39 +47,40 @@ const STATUS_STYLES: Record<Booking["status"], string> = {
   NO_SHOW: "bg-red-100 text-red-800 ring-red-200",
 };
 
-export function DashboardClient({ session }: { session: SessionUser }) {
+export function DashboardClient({
+  session,
+  timeZone,
+}: {
+  session: SessionUser;
+  timeZone: string;
+}) {
   const router = useRouter();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [stylistId, setStylistId] = useState("");
-  const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
+  const [weekStartDay, setWeekStartDay] = useState(() =>
+    startOfWeekDay(todayInZone(timeZone)),
+  );
   const [view, setView] = useState<View>("list");
 
-  const weekEnd = useMemo(() => {
-    const d = new Date(weekStart);
-    d.setDate(d.getDate() + 7);
-    return d;
-  }, [weekStart]);
-
   const days = useMemo(
-    () => Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(weekStart);
-      d.setDate(d.getDate() + i);
-      return d;
-    }),
-    [weekStart],
+    () =>
+      Array.from({ length: 7 }, (_, index) =>
+        addDaysToDay(weekStartDay, index),
+      ),
+    [weekStartDay],
   );
+
+  const today = todayInZone(timeZone);
 
   async function load() {
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams({
-        from: weekStart.toISOString(),
-        to: weekEnd.toISOString(),
-      });
+      const { from, to } = daySpanInZone(weekStartDay, 7, timeZone);
+      const params = new URLSearchParams({ from, to });
       if (status) params.set("status", status);
       if (stylistId) params.set("stylistId", stylistId);
       const res = await fetch(`/api/staff/bookings?${params.toString()}`);
@@ -91,7 +94,7 @@ export function DashboardClient({ session }: { session: SessionUser }) {
     }
   }
 
-  useEffect(() => { void load(); }, [status, stylistId, weekStart]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(); }, [status, stylistId, weekStartDay, timeZone]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function setBookingStatus(id: string, nextStatus: "COMPLETED" | "NO_SHOW") {
     setError(null);
@@ -118,12 +121,20 @@ export function DashboardClient({ session }: { session: SessionUser }) {
   }, [bookings]);
 
   const bookingsByDay = useMemo(() => {
-    return days.map((day) =>
-      bookings
-        .filter((b) => sameDay(new Date(b.startsAt), day))
-        .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()),
-    );
-  }, [bookings, days]);
+    const byDay = new Map<string, Booking[]>();
+    for (const booking of bookings) {
+      const key = dateInZone(new Date(booking.startsAt), timeZone);
+      const list = byDay.get(key);
+      if (list) list.push(booking);
+      else byDay.set(key, [booking]);
+    }
+    for (const list of byDay.values()) {
+      list.sort(
+        (a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime(),
+      );
+    }
+    return days.map((day) => byDay.get(day) ?? []);
+  }, [bookings, days, timeZone]);
 
   return (
     <main className="min-h-screen bg-zinc-50 px-6 py-10 text-zinc-900">
@@ -149,7 +160,7 @@ export function DashboardClient({ session }: { session: SessionUser }) {
         <div className="mt-6 grid gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-zinc-200 sm:grid-cols-4">
           <label className="text-sm">
             <span className="text-zinc-600">Week starting</span>
-            <input type="date" value={weekStart.toISOString().slice(0, 10)} onChange={(e) => setWeekStart(startOfWeek(new Date(e.target.value + "T00:00:00")))} className="mt-1 block w-full rounded-lg border border-zinc-300 px-3 py-2" />
+            <input type="date" value={weekStartDay} onChange={(e) => { if (e.target.value) setWeekStartDay(startOfWeekDay(e.target.value)); }} className="mt-1 block w-full rounded-lg border border-zinc-300 px-3 py-2" />
           </label>
           <label className="text-sm">
             <span className="text-zinc-600">Status</span>
@@ -167,8 +178,9 @@ export function DashboardClient({ session }: { session: SessionUser }) {
               </select>
             </label>
           )}
-          <div className="flex items-end justify-between gap-2 text-sm text-zinc-500">
-            <span>{weekStart.toLocaleDateString()} - {new Date(weekEnd.getTime() - 1).toLocaleDateString()}</span>
+          <div className="flex flex-col justify-end gap-1 text-sm text-zinc-500">
+            <span>{formatDayLabel(weekStartDay, { month: "short", day: "numeric" })} - {formatDayLabel(addDaysToDay(weekStartDay, 6), { month: "short", day: "numeric" })}</span>
+            <span className="text-xs">Times shown in {timeZone}</span>
           </div>
         </div>
 
@@ -209,7 +221,7 @@ export function DashboardClient({ session }: { session: SessionUser }) {
                   <tr><td className="px-4 py-6 text-zinc-500" colSpan={6}>No bookings in this range.</td></tr>
                 ) : bookings.map((b) => (
                   <tr key={b.id} className="border-t border-zinc-100 align-top">
-                    <td className="px-4 py-3">{fmt(b.startsAt)}</td>
+                    <td className="px-4 py-3">{fmt(b.startsAt, timeZone)}</td>
                     <td className="px-4 py-3"><div className="font-medium">{b.customer.name}</div><div className="text-zinc-500">{b.customer.email}</div></td>
                     <td className="px-4 py-3">{b.service.name}</td>
                     <td className="px-4 py-3"><span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: b.stylist.color }} />{b.stylist.name}</span></td>
@@ -235,15 +247,15 @@ export function DashboardClient({ session }: { session: SessionUser }) {
               <div className="grid min-w-[980px] grid-cols-7 divide-x divide-zinc-200">
                 {days.map((day, i) => {
                   const dayBookings = bookingsByDay[i];
-                  const isToday = sameDay(day, new Date());
+                  const isToday = day === today;
                   return (
-                    <div key={day.toISOString()} className="min-h-[220px]">
+                    <div key={day} className="min-h-[220px]">
                       <div className={`border-b border-zinc-200 px-3 py-2 ${isToday ? "bg-rose-50" : "bg-zinc-50"}`}>
                         <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-                          {day.toLocaleDateString("en-US", { weekday: "short" })}
+                          {formatDayLabel(day, { weekday: "short" })}
                         </div>
                         <div className={`text-sm font-medium ${isToday ? "text-rose-700" : "text-zinc-800"}`}>
-                          {day.toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                          {formatDayLabel(day, { month: "short", day: "numeric" })}
                         </div>
                       </div>
                       <div className="space-y-2 p-2">
@@ -252,7 +264,7 @@ export function DashboardClient({ session }: { session: SessionUser }) {
                         ) : dayBookings.map((b) => (
                           <div key={b.id} className="rounded-lg border border-zinc-200 bg-white p-2 text-xs shadow-sm">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-medium text-zinc-800">{fmtTime(b.startsAt)}</span>
+                              <span className="font-medium text-zinc-800">{fmtTime(b.startsAt, timeZone)}</span>
                               <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ${STATUS_STYLES[b.status]}`}>{b.status}</span>
                             </div>
                             <div className="mt-1 font-medium text-zinc-900">{b.customer.name}</div>

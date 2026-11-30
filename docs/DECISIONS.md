@@ -4,7 +4,7 @@ Short, durable decisions made while building v1. Update this when a choice chang
 
 | ID | Decision | Why | Trade-off / follow-up |
 |---|---|---|---|
-| D-01 | Store all timestamps in UTC; convert with IANA zones only at the edges (slot generation and rendering). | Local wall-clock times are ambiguous around DST; UTC instants are unambiguous. | Dashboard week view still renders in the browser's zone rather than explicitly passing the business zone. |
+| D-01 | Store all timestamps in UTC; convert with IANA zones only at the edges (slot generation and rendering). | Local wall-clock times are ambiguous around DST; UTC instants are unambiguous. | Public booking, manage, dashboard, and availability screens now resolve days and render times in the **business** zone via `src/lib/day-range.ts`, so a viewer's device zone never shifts an appointment. |
 | D-02 | Prevent double-booking with a Postgres GiST exclusion constraint on `(stylistId, tstzrange(startsAt, blockedUntil))`, not just application checks. | UI checks are advisory; the database is the final guard under concurrent requests. | Requires a raw SQL migration and maps constraint violations to `409`. |
 | D-03 | Slot generation lives in a pure function (`src/lib/slots.ts`) with no database calls. | Makes the hard business rules fast to test and reusable from both availability and booking paths. | Callers must pass in bookings/time-off; the function does not fetch them itself. |
 | D-04 | Customers manage bookings with an unguessable per-booking token instead of accounts. | Keeps the public flow account-free and avoids a customer password surface. | Token is a bearer credential; treat the manage URL like a password. It is delivered by email and is not logged in production. |
