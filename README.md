@@ -11,7 +11,7 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] Neon database connected and migrated
 - [x] Public read APIs (services, stylists, availability)
 - [x] Public booking creation API with DB overlap protection
-- [x] Unit tests (65) + integration concurrency test (opt-in via `TEST_DATABASE_URL`)
+- [x] Unit tests (85) + integration concurrency test (opt-in via `TEST_DATABASE_URL`)
 - [x] Public booking UI (`/book/[slug]`)
 - [x] Manage booking flow (`/b/[token]`, cancel/reschedule with 24h cutoff)
 - [x] Staff auth/dashboard (session login, protected `/dashboard`, role-filtered bookings, mark completed/no-show)
@@ -73,6 +73,18 @@ SITE_URL=https://slotly-theta-seven.vercel.app
 `BOOKING_FROM_EMAIL` should be the bare sender address only. The app adds the `Slotly` display name when sending. Use `onboarding@resend.dev` while testing without a verified domain.
 
 `SITE_URL` is server-only; do not add a `NEXT_PUBLIC_` prefix because this value is only needed for emailed links.
+
+### Error monitoring
+
+Server errors are logged as one JSON line. To also receive them in a chat channel, set a webhook:
+
+```text
+ERROR_WEBHOOK_URL=https://hooks.slack.com/services/...
+```
+
+The payload works for Slack and Discord (`text` and `content` carry the same summary). Any other endpoint receives the full JSON report. Reports never include manage tokens, email addresses, or request bodies, so a webhook is safe to share with a team channel.
+
+If `ERROR_WEBHOOK_URL` is unset, reports stay in the Vercel function log. Moving to a dedicated provider such as Sentry later only requires changing `src/server/report-error.ts`.
 
 If email is not configured, local development logs the confirmation instead. Production logs an error and still creates the booking so a provider outage cannot block the booking flow.
 

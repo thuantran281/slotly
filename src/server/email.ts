@@ -2,6 +2,7 @@ import { DateTime } from "luxon";
 import { Resend } from "resend";
 
 import { businessZone } from "@/lib/timezone";
+import { reportError } from "@/server/report-error";
 
 export type BookingConfirmationInput = {
   bookingId: string;
@@ -49,10 +50,12 @@ export async function sendBookingConfirmation(
 
   if (!apiKey || !configuredFrom) {
     if (process.env.NODE_ENV === "production") {
-      console.error(
-        "[email] booking confirmation skipped: missing RESEND_API_KEY or BOOKING_FROM_EMAIL",
-        { bookingId: input.bookingId },
-      );
+      void reportError({
+        source: "email:config",
+        message:
+          "booking confirmation skipped: missing RESEND_API_KEY or BOOKING_FROM_EMAIL",
+        detail: `booking ${input.bookingId}`,
+      });
       return;
     }
 

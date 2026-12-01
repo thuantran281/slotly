@@ -23,11 +23,21 @@ describe("buildSecurityHeaders", () => {
 
   it("enforces frame-ancestors even though the full CSP is report-only", () => {
     const rules = buildSecurityHeaders({ production: true });
-    expect(header(rules, "/:path*", "Content-Security-Policy")).toBe(
+    expect(header(rules, "/:path*", "Content-Security-Policy")).toContain(
       "frame-ancestors 'none'",
     );
     expect(header(rules, "/:path*", "Content-Security-Policy-Report-Only")).toContain(
       "frame-ancestors 'none'",
+    );
+  });
+
+  it("sends every policy's violations to the report endpoint", () => {
+    const rules = buildSecurityHeaders({ production: true });
+    expect(header(rules, "/:path*", "Content-Security-Policy")).toContain(
+      "report-uri /api/csp-report",
+    );
+    expect(header(rules, "/:path*", "Content-Security-Policy-Report-Only")).toContain(
+      "report-uri /api/csp-report",
     );
   });
 

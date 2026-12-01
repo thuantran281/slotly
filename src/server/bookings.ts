@@ -5,6 +5,7 @@ import { getAvailableSlots } from "@/lib/slots";
 import { businessZone } from "@/lib/timezone";
 import type { CreateBookingInput } from "@/lib/schemas";
 import { sendBookingConfirmation } from "@/server/email";
+import { reportError } from "@/server/report-error";
 import { DateTime } from "luxon";
 
 export class BookingError extends Error {
@@ -212,9 +213,12 @@ export async function createPublicBooking(
       managePath,
     });
   } catch (error) {
-    console.error("[booking] confirmation email failed", {
-      bookingId: booking.id,
-      error: error instanceof Error ? error.message : "unknown error",
+    // Bookings stand even if email fails, but the failure is visible in
+    // monitoring. Only the booking id is sent: never the address or token.
+    void reportError({
+      source: "booking:confirmation-email",
+      error,
+      detail: `booking ${booking.id}`,
     });
   }
 

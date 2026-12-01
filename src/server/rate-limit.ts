@@ -9,6 +9,7 @@ import {
   type RateLimitStore,
   type RateLimitWindow,
 } from "@/lib/rate-limit";
+import { reportError } from "@/server/report-error";
 
 /**
  * Keeps the namespace (for debugging) but hashes the identifier, so the table
@@ -88,9 +89,12 @@ export async function enforceRateLimit(
   try {
     return await consume(store, key, rule, now);
   } catch (error) {
-    console.error("[rate-limit] store failure; allowing request", {
-      namespace: key.split(":")[0],
-      error: error instanceof Error ? error.message : "unknown error",
+    // Not awaited: a database outage should not make every request wait on a
+    // webhook before failing open.
+    void reportError({
+      source: "rate-limit:store",
+      error,
+      detail: `namespace ${key.split(":")[0]}`,
     });
 
     return {
@@ -123,9 +127,10 @@ export async function clearRateLimit(
   try {
     await store.reset(windowFor(key, windowMs, now));
   } catch (error) {
-    console.error("[rate-limit] failed to clear counter", {
-      namespace: key.split(":")[0],
-      error: error instanceof Error ? error.message : "unknown error",
+    void reportError({
+      source: "rate-limit:reset",
+      error,
+      detail: `namespace ${key.split(":")[0]}`,
     });
   }
 }

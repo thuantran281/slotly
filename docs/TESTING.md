@@ -10,7 +10,7 @@ This is a deliberate, small suite. No snapshot tests, no visual regression, no m
 
 | Type | Need | Tool | Scope | Target count |
 |---|---|---|---|---|
-| **Unit** | **Must** | Vitest | Pure rules in `src/lib/` | ~20 tests |
+| **Unit** | **Must** | Vitest | Pure rules in `src/lib/` | 85 tests |
 | **Integration** | **Must** | Vitest + test Postgres | Server functions, DB constraint, permissions | ~7 tests |
 | **End-to-end** | **Must (limited)** | Playwright | 2–3 critical user journeys | 2–3 tests |
 | **Smoke** | **Nice, trivial** | script / Playwright | Deployed URL responds | 2 checks |
@@ -57,7 +57,15 @@ Local targets are allowed, remote targets require `SEED_ALLOW_DESTRUCTIVE=1`, `N
 
 ### `security-headers.test.ts`
 
-Baseline headers are present on every path, HSTS is production-only, `eval` is development-only, and `/b/*` overrides the referrer policy so the manage token cannot leak.
+Baseline headers are present on every path, HSTS is production-only, `eval` is development-only, both CSPs report to `/api/csp-report`, and `/b/*` overrides the referrer policy so the manage token cannot leak.
+
+### `error-report.test.ts`
+
+Manage tokens are replaced with `[token]`, query strings are dropped, email addresses are redacted, control characters are collapsed, digests are preserved, and reports omit absent fields.
+
+### `csp-report.test.ts`
+
+Both the legacy `csp-report` body and the modern Reporting API batch are parsed, `document-uri` becomes a token-free path, `script-sample` is discarded, unknown payloads are ignored, and a batch is capped at five.
 
 ### Determinism
 
@@ -146,7 +154,7 @@ CI can run `npm test` on pull requests later. In phase 1, running locally is eno
 
 ## 9. Definition of done
 
-- [x] Unit tests pass, covering every Must business rule (65 passing, including DST, business-zone day ranges, rate limiting, the seed guard, and security headers)
+- [x] Unit tests pass, covering every Must business rule (85 passing, including DST, business-zone day ranges, rate limiting, the seed guard, security headers, and error-report scrubbing)
 - [ ] 7 integration tests pass, including the concurrent-booking test
 - [ ] 3 Playwright journeys pass
 - [x] Smoke check passes on the live URL

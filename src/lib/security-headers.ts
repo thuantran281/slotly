@@ -11,6 +11,9 @@
  * `'unsafe-inline'` is required because Next.js inlines bootstrap scripts and
  * styles without a nonce. Moving to a nonce-based policy means rendering
  * dynamically, which is a deliberate later step, not a header tweak.
+ *
+ * Both policies report to `/api/csp-report`, which logs and optionally forwards
+ * the violation so a report-only rollout can be watched from outside a browser.
  */
 
 export type HeaderRule = {
@@ -18,7 +21,9 @@ export type HeaderRule = {
   headers: Array<{ key: string; value: string }>;
 };
 
-const ENFORCED_CSP = "frame-ancestors 'none'";
+const REPORT_URI = "report-uri /api/csp-report";
+
+const ENFORCED_CSP = `frame-ancestors 'none'; ${REPORT_URI}`;
 
 function reportOnlyCsp(production: boolean): string {
   return [
@@ -35,6 +40,7 @@ function reportOnlyCsp(production: boolean): string {
     "form-action 'self'",
     "frame-ancestors 'none'",
     "upgrade-insecure-requests",
+    REPORT_URI,
   ].join("; ");
 }
 
