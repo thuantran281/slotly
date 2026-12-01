@@ -109,6 +109,17 @@ model Customer {
   bookings Booking[]
 }
 
+/// Fixed-window counters behind login and public-booking rate limits.
+/// One row per key; the row resets when the stored window rolls over.
+model RateLimitBucket {
+  key         String   @id
+  windowStart DateTime
+  count       Int      @default(0)
+  expiresAt   DateTime
+
+  @@index([expiresAt])
+}
+
 model Booking {
   id           String        @id @default(cuid())
   businessId   String

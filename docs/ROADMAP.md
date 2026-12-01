@@ -103,6 +103,7 @@ Add one row per week (or per meaningful session).
 | 2026-11-29 | Week calendar view committed (`9d15f27`); MVP live at https://slotly-theta-seven.vercel.app/; smoke checks pass; docs/decision log updated | Playwright E2E still pending |
 | 2026-11-30 | Resend confirmation email implemented; production logs no longer expose manage tokens | Add Resend env vars in Vercel and verify one live booking email; Playwright E2E still pending |
 | 2026-11-30 | Availability days and all staff/customer time rendering now use the business zone (`src/lib/day-range.ts`); dashboard week start fixed east of UTC | Playwright E2E still pending |
+| 2026-12-01 | Login and public booking rate limits (per IP, per account, and per recipient email) backed by a shared `RateLimitBucket` table | New migration applies through `prisma migrate deploy` on deploy; availability reads are still uncapped; Playwright E2E still pending |
 | | | |
 | | | |
 | | | |
