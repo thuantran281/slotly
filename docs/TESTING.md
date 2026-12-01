@@ -55,6 +55,10 @@ Window alignment, allow-then-block at the limit, reset on window rollover, `Retr
 
 Local targets are allowed, remote targets require `SEED_ALLOW_DESTRUCTIVE=1`, `NODE_ENV=production` is always refused, and the printed target never contains credentials.
 
+### `security-headers.test.ts`
+
+Baseline headers are present on every path, HSTS is production-only, `eval` is development-only, and `/b/*` overrides the referrer policy so the manage token cannot leak.
+
 ### Determinism
 
 Pass `now` into the pure functions instead of calling `Date.now()` inside them. Use `vi.setSystemTime()` for DST and cutoff tests. Never rely on "today" in a test.
@@ -142,7 +146,7 @@ CI can run `npm test` on pull requests later. In phase 1, running locally is eno
 
 ## 9. Definition of done
 
-- [x] Unit tests pass, covering every Must business rule (59 passing, including DST, business-zone day ranges, rate limiting, and the seed guard)
+- [x] Unit tests pass, covering every Must business rule (65 passing, including DST, business-zone day ranges, rate limiting, the seed guard, and security headers)
 - [ ] 7 integration tests pass, including the concurrent-booking test
 - [ ] 3 Playwright journeys pass
 - [x] Smoke check passes on the live URL
