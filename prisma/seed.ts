@@ -1,11 +1,22 @@
 import { PrismaClient, Role, BookingStatus } from "@prisma/client";
 import { DateTime } from "luxon";
 import { randomUUID } from "node:crypto";
+import { checkSeedTarget } from "../src/lib/seed-guard";
 
 const prisma = new PrismaClient();
 const TZ = "America/New_York";
 
 async function main() {
+  const guard = checkSeedTarget({
+    databaseUrl: process.env.DATABASE_URL,
+    nodeEnv: process.env.NODE_ENV,
+    allowDestructive: process.env.SEED_ALLOW_DESTRUCTIVE,
+  });
+  if (!guard.allowed) {
+    throw new Error(guard.message);
+  }
+  console.warn(guard.message);
+
   // Seed assumes a disposable database. Clear in dependency order.
   await prisma.booking.deleteMany();
   await prisma.timeOff.deleteMany();

@@ -11,7 +11,7 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] Neon database connected and migrated
 - [x] Public read APIs (services, stylists, availability)
 - [x] Public booking creation API with DB overlap protection
-- [x] Unit tests (49) + integration concurrency test (opt-in via `TEST_DATABASE_URL`)
+- [x] Unit tests (59) + integration concurrency test (opt-in via `TEST_DATABASE_URL`)
 - [x] Public booking UI (`/book/[slug]`)
 - [x] Manage booking flow (`/b/[token]`, cancel/reschedule with 24h cutoff)
 - [x] Staff auth/dashboard (session login, protected `/dashboard`, role-filtered bookings, mark completed/no-show)
@@ -54,9 +54,11 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 npm install
 cp .env.example .env   # fill Neon DATABASE_URL and DATABASE_URL_UNPOOLED
 npx prisma migrate deploy
-npx prisma db seed
+npx prisma db seed     # remote DBs need SEED_ALLOW_DESTRUCTIVE=1 (see below)
 npm run dev
 ```
+
+The seed script deletes every row. It runs unattended against `localhost`, but for any remote database it refuses unless `SEED_ALLOW_DESTRUCTIVE=1` is set for that command. It also always refuses `NODE_ENV=production`, and it prints the host and database it is about to wipe so you can catch a wrong target.
 
 ### Email configuration
 

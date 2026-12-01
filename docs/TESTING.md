@@ -51,6 +51,10 @@ Fast, no database, no network. These test the business rules from `REQUIREMENTS.
 
 Window alignment, allow-then-block at the limit, reset on window rollover, `Retry-After` math, per-key isolation, clearing after a good login, and client IP extraction (`x-real-ip` before `x-forwarded-for`).
 
+### `seed-guard.test.ts`
+
+Local targets are allowed, remote targets require `SEED_ALLOW_DESTRUCTIVE=1`, `NODE_ENV=production` is always refused, and the printed target never contains credentials.
+
 ### Determinism
 
 Pass `now` into the pure functions instead of calling `Date.now()` inside them. Use `vi.setSystemTime()` for DST and cutoff tests. Never rely on "today" in a test.
@@ -138,7 +142,7 @@ CI can run `npm test` on pull requests later. In phase 1, running locally is eno
 
 ## 9. Definition of done
 
-- [x] Unit tests pass, covering every Must business rule (49 passing, including DST, business-zone day ranges, and rate limiting)
+- [x] Unit tests pass, covering every Must business rule (59 passing, including DST, business-zone day ranges, rate limiting, and the seed guard)
 - [ ] 7 integration tests pass, including the concurrent-booking test
 - [ ] 3 Playwright journeys pass
 - [x] Smoke check passes on the live URL

@@ -104,6 +104,7 @@ Add one row per week (or per meaningful session).
 | 2026-11-30 | Resend confirmation email implemented; production logs no longer expose manage tokens | Add Resend env vars in Vercel and verify one live booking email; Playwright E2E still pending |
 | 2026-11-30 | Availability days and all staff/customer time rendering now use the business zone (`src/lib/day-range.ts`); dashboard week start fixed east of UTC | Playwright E2E still pending |
 | 2026-12-01 | Login and public booking rate limits (per IP, per account, and per recipient email) backed by a shared `RateLimitBucket` table | New migration applies through `prisma migrate deploy` on deploy; availability reads are still uncapped; Playwright E2E still pending |
+| 2026-12-01 | Seed guard: refuses remote targets unless `SEED_ALLOW_DESTRUCTIVE=1`, always refuses `NODE_ENV=production`, prints the target without credentials, and is wired into `npx prisma db seed` | Seeded demo accounts still share `password123`; Playwright E2E still pending |
 | | | |
 | | | |
 | | | |

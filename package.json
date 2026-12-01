@@ -45,6 +45,9 @@
     "typescript": "5.9.3",
     "vitest": "4.1.12"
   },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
   "engines": {
     "node": ">=20.9.0"
   }
