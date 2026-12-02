@@ -12,6 +12,7 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] Public read APIs (services, stylists, availability)
 - [x] Public booking creation API with DB overlap protection
 - [x] Unit tests (88) + integration concurrency test (opt-in via `TEST_DATABASE_URL`)
+- [x] Playwright E2E (4 journeys) against a disposable database
 - [x] Public booking UI (`/book/[slug]`)
 - [x] Manage booking flow (`/b/[token]`, cancel/reschedule with 24h cutoff)
 - [x] Staff auth/dashboard (session login, protected `/dashboard`, role-filtered bookings, mark completed/no-show)
@@ -20,6 +21,8 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] MVP deployed
 
 **Live demo:** https://slotly-theta-seven.vercel.app/
+
+> The demo database is seeded with fake data, and the login page prints the demo owner credentials on purpose. If this deployment ever accepts real bookings, remove that hint and rotate the owner password before sharing the URL.
 
 ## Quick facts
 
@@ -74,6 +77,8 @@ SITE_URL=https://slotly-theta-seven.vercel.app
 
 `SITE_URL` is server-only; do not add a `NEXT_PUBLIC_` prefix because this value is only needed for emailed links.
 
+If email is not configured, local development logs the confirmation instead. Production logs an error and still creates the booking so a provider outage cannot block the booking flow.
+
 ### Error monitoring
 
 Server errors are logged as one JSON line. To also receive them in a chat channel, set a webhook:
@@ -90,14 +95,13 @@ If `ERROR_WEBHOOK_URL` is unset, reports stay in the Vercel function log. Moving
 
 `GET /api/health` runs `SELECT 1` against Postgres and returns `200` with `{"ok":true,"database":"up","latencyMs":…}`. If the database is unreachable it returns `503` with `{"ok":false,"database":"down"}` and no error details. Point an uptime monitor at it; `Cache-Control: no-store` keeps caches out of the way, and repeated failures are reported to the webhook at most once every five minutes per instance.
 
-If email is not configured, local development logs the confirmation instead. Production logs an error and still creates the booking so a provider outage cannot block the booking flow.
-
 ## Scripts
 
 ```bash
 npm run typecheck        # TypeScript
 npm test                 # Unit tests (tests/unit)
 npm run test:integration # Integration tests; requires TEST_DATABASE_URL
+npm run test:e2e         # Playwright journeys; requires E2E_DATABASE_URL
 npm run build            # Production build
 npm run smoke            # defaults to http://localhost:3000
 ```
@@ -108,3 +112,16 @@ For the live site, set `BASE_URL` first:
 $env:BASE_URL = "https://slotly-theta-seven.vercel.app"
 npm run smoke
 ```
+
+### End-to-end tests
+
+Playwright drives Chromium against a disposable database:
+
+```powershell
+$env:E2E_DATABASE_URL = "postgresql://postgres@localhost:5432/slotly_e2e"
+npm run test:e2e
+```
+
+`test:e2e` resets that database's `public` schema, applies every migration, seeds demo data, and starts `next dev` on port 3100. The prepare step refuses a remote database unless `SEED_ALLOW_DESTRUCTIVE=1`, so it cannot wipe production. To run against an already-running server instead, set `PLAYWRIGHT_BASE_URL` and skip the managed server.
+
+Install the browser once with `npx playwright install chromium`. If the Playwright CDN is unreachable, point `PLAYWRIGHT_CHROMIUM_EXECUTABLE` at an installed Chromium binary instead.

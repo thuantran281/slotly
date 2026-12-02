@@ -18,6 +18,7 @@ async function main() {
   console.warn(guard.message);
 
   // Seed assumes a disposable database. Clear in dependency order.
+  await prisma.rateLimitBucket.deleteMany();
   await prisma.booking.deleteMany();
   await prisma.timeOff.deleteMany();
   await prisma.availabilityRule.deleteMany();

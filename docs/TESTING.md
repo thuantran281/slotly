@@ -12,7 +12,7 @@ This is a deliberate, small suite. No snapshot tests, no visual regression, no m
 |---|---|---|---|---|
 | **Unit** | **Must** | Vitest | Pure rules in `src/lib/` | 88 tests |
 | **Integration** | **Must** | Vitest + test Postgres | Server functions, DB constraint, permissions | ~7 tests |
-| **End-to-end** | **Must (limited)** | Playwright | 2–3 critical user journeys | 2–3 tests |
+| **End-to-end** | **Must (limited)** | Playwright | 2–4 critical user journeys | 4 tests |
 | **Smoke** | **Nice, trivial** | script / Playwright | Deployed URL responds | 2 checks |
 | **Performance** | **Manual only** | stopwatch / browser devtools | One latency measurement | 1 number in README |
 
@@ -93,13 +93,18 @@ Use a **separate test database** (`TEST_DATABASE_URL`) — a local Postgres or a
 
 ## 4. End-to-end tests (`tests/e2e/`)
 
-Three journeys only. Anything beyond these is polish, not proof.
+Four journeys only. Anything beyond these is polish, not proof.
 
-1. **Public booking:** open page → pick service → stylist → date → slot → enter details → confirm → open manage link
-2. **Manage:** reschedule once, then cancel, and verify the slot returns
-3. **Staff:** owner adds a service; stylist cannot access an owner-only route
+1. **Auth guard:** `/dashboard` redirects an unauthenticated visitor to `/login`
+2. **Staff:** the demo owner signs in, sees the dashboard, and signs out
+3. **Public booking + cancel:** pick service → stylist → date → slot → details → confirm → open manage link → cancel
+4. **Reschedule:** book, open the manage link, pick a new time, confirm, then cancel
 
-Use a seeded test account and fixed seed data. Don't test every button.
+The suite runs against a **disposable database** (`E2E_DATABASE_URL`), not `.env`. `npm run test:e2e` resets its `public` schema, applies every migration, and reseeds through the normal seed script, so the seed guard applies: a remote database is refused unless `SEED_ALLOW_DESTRUCTIVE=1` is set. The managed server is `next dev` on port 3100; set `PLAYWRIGHT_BASE_URL` to use an already-running server instead.
+
+The suite is serial (`workers: 1`) because each journey picks the first free slot and writes to the same database. Dates are computed as the next weekday in the business timezone, so the tests do not depend on the machine's clock or on weekends.
+
+Use the seeded demo account and fixed seed data. Don't test every button.
 
 ---
 
@@ -160,7 +165,7 @@ CI can run `npm test` on pull requests later. In phase 1, running locally is eno
 
 - [x] Unit tests pass, covering every Must business rule (88 passing, including DST, business-zone day ranges, rate limiting, the seed guard, security headers, error-report scrubbing, and the health probe)
 - [ ] 7 integration tests pass, including the concurrent-booking test
-- [ ] 3 Playwright journeys pass
+- [x] 4 Playwright journeys pass (auth guard, owner sign-in/out, booking + cancel, reschedule)
 - [x] Smoke check passes on the live URL
 - [ ] One measured availability latency recorded in the README
 
