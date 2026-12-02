@@ -65,7 +65,7 @@ The seed script deletes every row. It runs unattended against `localhost`, but f
 
 ### Email configuration
 
-Booking confirmations are sent with Resend. Add these to `.env` locally and to the Vercel project:
+Booking confirmations and staff notifications are sent with Resend. Add these to `.env` locally and to the Vercel project:
 
 ```text
 RESEND_API_KEY=re_...
@@ -77,7 +77,9 @@ SITE_URL=https://slotly-theta-seven.vercel.app
 
 `SITE_URL` is server-only; do not add a `NEXT_PUBLIC_` prefix because this value is only needed for emailed links.
 
-If email is not configured, local development logs the confirmation instead. Production logs an error and still creates the booking so a provider outage cannot block the booking flow.
+Each new booking emails the customer a confirmation with the manage link and emails the business owner plus the assigned stylist (deduped) a summary with the customer's contact details and notes. Both sends are best-effort: the booking is saved even if Resend rejects either message.
+
+If email is not configured, local development logs both messages instead. Production logs an error and still creates the booking so a provider outage cannot block the booking flow.
 
 ### Error monitoring
 

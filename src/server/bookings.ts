@@ -4,7 +4,10 @@ import { prisma } from "@/lib/db";
 import { getAvailableSlots } from "@/lib/slots";
 import { businessZone } from "@/lib/timezone";
 import type { CreateBookingInput } from "@/lib/schemas";
-import { sendBookingConfirmation } from "@/server/email";
+import {
+  sendBookingConfirmation,
+  sendStaffBookingNotification,
+} from "@/server/email";
 import { reportError } from "@/server/report-error";
 import { DateTime } from "luxon";
 
@@ -55,7 +58,15 @@ export async function createPublicBooking(
 ): Promise<CreateBookingResult> {
   const business = await prisma.business.findUnique({
     where: { slug },
-    select: { id: true, name: true, timezone: true },
+    select: {
+      id: true,
+      name: true,
+      timezone: true,
+      users: {
+        where: { role: "OWNER" },
+        select: { email: true },
+      },
+    },
   });
   if (!business) throw new BookingError(404, "Business not found");
 
@@ -82,6 +93,7 @@ export async function createPublicBooking(
         name: true,
         services: { where: { serviceId: input.serviceId }, select: { serviceId: true } },
         availability: { select: { weekday: true, startTime: true, endTime: true } },
+        user: { select: { email: true } },
       },
     }),
   ]);
@@ -200,27 +212,63 @@ export async function createPublicBooking(
 
   const managePath = `/b/${booking.cancelToken}`;
 
-  try {
-    await sendBookingConfirmation({
-      bookingId: booking.id,
-      to: normalizedEmail,
-      customerName: input.customer.name,
-      businessName: business.name,
-      serviceName: service.name,
-      stylistName: stylist.name,
-      startsAt: booking.startsAt,
-      timezone: business.timezone,
-      managePath,
-    });
-  } catch (error) {
-    // Bookings stand even if email fails, but the failure is visible in
-    // monitoring. Only the booking id is sent: never the address or token.
-    void reportError({
+  // The owner and the assigned stylist both get a heads-up. Dedupe so an owner
+  // who also styles does not receive the same message twice.
+  const staffRecipients = [
+    ...new Set([
+      ...business.users.map((user) => user.email),
+      ...(stylist.user ? [stylist.user.email] : []),
+    ]),
+  ];
+
+  const emailJobs: Array<{ source: string; run: () => Promise<void> }> = [
+    {
       source: "booking:confirmation-email",
-      error,
-      detail: `booking ${booking.id}`,
-    });
-  }
+      run: () =>
+        sendBookingConfirmation({
+          bookingId: booking.id,
+          to: normalizedEmail,
+          customerName: input.customer.name,
+          businessName: business.name,
+          serviceName: service.name,
+          stylistName: stylist.name,
+          startsAt: booking.startsAt,
+          timezone: business.timezone,
+          managePath,
+        }),
+    },
+    {
+      source: "booking:staff-notification-email",
+      run: () =>
+        sendStaffBookingNotification({
+          bookingId: booking.id,
+          to: staffRecipients,
+          customerName: input.customer.name,
+          customerEmail: normalizedEmail,
+          customerPhone: input.customer.phone ?? null,
+          notes: input.notes ?? null,
+          businessName: business.name,
+          serviceName: service.name,
+          stylistName: stylist.name,
+          startsAt: booking.startsAt,
+          timezone: business.timezone,
+          dashboardPath: "/dashboard",
+        }),
+    },
+  ];
+
+  // Bookings stand even if email fails, but failures are visible in
+  // monitoring. Only the booking id is sent: never an address or token.
+  const results = await Promise.allSettled(emailJobs.map((job) => job.run()));
+  results.forEach((result, index) => {
+    if (result.status === "rejected") {
+      void reportError({
+        source: emailJobs[index].source,
+        error: result.reason,
+        detail: `booking ${booking.id}`,
+      });
+    }
+  });
 
   return {
     booking: {

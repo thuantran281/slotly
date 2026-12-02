@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildStaffNotification,
+  type StaffBookingNotificationInput,
+} from "@/server/email";
+
+const base: StaffBookingNotificationInput = {
+  bookingId: "booking-1",
+  to: ["owner@example.com"],
+  customerName: "Demo Customer",
+  customerEmail: "demo@example.com",
+  customerPhone: "555-0100",
+  notes: "Please use fragrance-free products.",
+  businessName: "Fade & Co.",
+  serviceName: "Haircut",
+  stylistName: "Maya",
+  startsAt: new Date("2026-12-04T15:00:00.000Z"),
+  timezone: "America/New_York",
+  dashboardPath: "/dashboard",
+};
+
+describe("buildStaffNotification", () => {
+  it("includes the booking, customer, notes, and dashboard link", () => {
+    const { subject, text } = buildStaffNotification(
+      base,
+      "https://slotly.test/dashboard",
+    );
+
+    expect(subject).toBe("New booking: Demo Customer - Haircut");
+    expect(text).toContain("Service: Haircut");
+    expect(text).toContain("Stylist: Maya");
+    expect(text).toContain("10:00 AM"); // 15:00 UTC in America/New_York
+    expect(text).toContain("Customer: Demo Customer");
+    expect(text).toContain("Email: demo@example.com");
+    expect(text).toContain("Phone: 555-0100");
+    expect(text).toContain("Notes: Please use fragrance-free products.");
+    expect(text).toContain("https://slotly.test/dashboard");
+  });
+
+  it("omits optional fields when they are empty", () => {
+    const { text } = buildStaffNotification(
+      { ...base, customerPhone: null, notes: null },
+      "https://slotly.test/dashboard",
+    );
+
+    expect(text).not.toContain("Phone:");
+    expect(text).not.toContain("Notes:");
+  });
+});

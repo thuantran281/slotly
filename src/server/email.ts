@@ -4,16 +4,29 @@ import { Resend } from "resend";
 import { businessZone } from "@/lib/timezone";
 import { reportError } from "@/server/report-error";
 
-export type BookingConfirmationInput = {
-  bookingId: string;
-  to: string;
-  customerName: string;
+type BookingEmailBase = {
   businessName: string;
   serviceName: string;
   stylistName: string;
   startsAt: Date;
   timezone: string;
+};
+
+export type BookingConfirmationInput = BookingEmailBase & {
+  bookingId: string;
+  to: string;
+  customerName: string;
   managePath: string;
+};
+
+export type StaffBookingNotificationInput = BookingEmailBase & {
+  bookingId: string;
+  to: string[];
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string | null;
+  notes: string | null;
+  dashboardPath: string;
 };
 
 function siteOrigin(): string {
@@ -41,35 +54,44 @@ function senderAddress(value: string): string {
   return (bracketed?.[1] ?? value).trim();
 }
 
+function emailConfig(): { apiKey: string; from: string } | null {
+  const apiKey = process.env.RESEND_API_KEY;
+  const configuredFrom = process.env.BOOKING_FROM_EMAIL;
+  if (!apiKey || !configuredFrom) return null;
+  return { apiKey, from: senderAddress(configuredFrom) };
+}
+
+function reportMissingConfig(detail: string): void {
+  if (process.env.NODE_ENV !== "production") return;
+  void reportError({
+    source: "email:config",
+    message:
+      "booking email skipped: missing RESEND_API_KEY or BOOKING_FROM_EMAIL",
+    detail,
+  });
+}
+
 export async function sendBookingConfirmation(
   input: BookingConfirmationInput,
 ): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY;
-  const configuredFrom = process.env.BOOKING_FROM_EMAIL;
+  const config = emailConfig();
   const manageUrl = absoluteManageUrl(input.managePath);
 
-  if (!apiKey || !configuredFrom) {
-    if (process.env.NODE_ENV === "production") {
-      void reportError({
-        source: "email:config",
-        message:
-          "booking confirmation skipped: missing RESEND_API_KEY or BOOKING_FROM_EMAIL",
-        detail: `booking ${input.bookingId}`,
+  if (!config) {
+    reportMissingConfig(`booking ${input.bookingId}`);
+    if (process.env.NODE_ENV !== "production") {
+      console.log("[email] dev booking confirmation", {
+        bookingId: input.bookingId,
+        to: input.to,
+        manageUrl,
       });
-      return;
     }
-
-    console.log("[email] dev booking confirmation", {
-      bookingId: input.bookingId,
-      to: input.to,
-      manageUrl,
-    });
     return;
   }
 
-  const resend = new Resend(apiKey);
+  const resend = new Resend(config.apiKey);
   const { error } = await resend.emails.send({
-    from: `Slotly <${senderAddress(configuredFrom)}>`,
+    from: `Slotly <${config.from}>`,
     to: input.to,
     subject: `Your booking at ${input.businessName}`,
     text: [
@@ -90,5 +112,69 @@ export async function sendBookingConfirmation(
 
   if (error) {
     throw new Error(`Resend rejected booking confirmation: ${error.message}`);
+  }
+}
+
+/**
+ * Builds the staff notification. Exported so the content can be tested without
+ * sending mail; it never contains the customer's manage token.
+ */
+export function buildStaffNotification(
+  input: StaffBookingNotificationInput,
+  dashboardUrl: string,
+): { subject: string; text: string } {
+  const lines = [
+    `New booking at ${input.businessName}.`,
+    "",
+    `Service: ${input.serviceName}`,
+    `Stylist: ${input.stylistName}`,
+    `When: ${formatStartsAt(input.startsAt, input.timezone)}`,
+    "",
+    `Customer: ${input.customerName}`,
+    `Email: ${input.customerEmail}`,
+  ];
+
+  if (input.customerPhone) lines.push(`Phone: ${input.customerPhone}`);
+  if (input.notes) lines.push("", `Notes: ${input.notes}`);
+
+  lines.push("", "Open the dashboard:", dashboardUrl);
+
+  return {
+    subject: `New booking: ${input.customerName} - ${input.serviceName}`,
+    text: lines.join("\n"),
+  };
+}
+
+export async function sendStaffBookingNotification(
+  input: StaffBookingNotificationInput,
+): Promise<void> {
+  if (input.to.length === 0) return;
+
+  const dashboardUrl = new URL(input.dashboardPath, `${siteOrigin()}/`).toString();
+  const config = emailConfig();
+
+  if (!config) {
+    reportMissingConfig(`booking ${input.bookingId}`);
+    if (process.env.NODE_ENV !== "production") {
+      console.log("[email] dev staff notification", {
+        bookingId: input.bookingId,
+        to: input.to,
+        dashboardUrl,
+      });
+    }
+    return;
+  }
+
+  const { subject, text } = buildStaffNotification(input, dashboardUrl);
+  const resend = new Resend(config.apiKey);
+  const { error } = await resend.emails.send({
+    from: `Slotly <${config.from}>`,
+    to: input.to,
+    subject,
+    text,
+  });
+
+  if (error) {
+    throw new Error(`Resend rejected staff notification: ${error.message}`);
   }
 }

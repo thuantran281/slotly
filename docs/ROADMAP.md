@@ -74,7 +74,7 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 - [x] Time-zone rendering everywhere ("2:00 PM your time") — shown in salon time with an explicit zone label
 - [ ] Empty states, loading states, error messages
 - [ ] Seed data that makes the demo look real
-- [ ] Playwright test: public booking end to end
+- [x] Playwright test: public booking end to end
 - [ ] README: architecture sketch, decisions, screenshots, live link
 - [x] Final deploy + HTTP smoke test (fresh-browser pass still pending)
 
@@ -85,7 +85,7 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 ## Definition of done (whole project)
 
 - [x] Live demo URL in the README
-- [ ] Tests cover the slot engine and at least one end-to-end flow
+- [x] Tests cover the slot engine and at least one end-to-end flow
 - [x] No secrets in the repo; `.env.example` documented
 - [x] Architecture sketch committed
 - [x] Decision log kept up to date
@@ -109,6 +109,7 @@ Add one row per week (or per meaningful session).
 | 2026-12-01 | Error monitoring: `onRequestError` plus a JSON log line, optional `ERROR_WEBHOOK_URL` forwarding, and a CSP report collector at `/api/csp-report`; paths and emails are scrubbed before reporting | No client-side error capture and no historical store; Playwright E2E still pending |
 | 2026-12-02 | Database-backed health check: `/api/health` runs a bounded `SELECT 1`, returns 503 with `database: down`, reports failures at most once per 5 minutes per instance, and sends `Cache-Control: no-store` | Unreachable hosts are bounded by the driver's ~5s connect timeout; Playwright E2E still pending |
 | 2026-12-02 | Playwright E2E: guarded prepare script resets/migrates/seeds a disposable database, managed `next dev` server, and 4 journeys covering auth, booking/cancel, and reschedule | Requires Chromium and `E2E_DATABASE_URL`; suite is serial and dev-server based |
+| 2026-12-02 | New-booking staff email: the owner and assigned stylist get the customer's contact details and notes alongside the customer confirmation; both sends run in parallel and stay best-effort | Notification recipients are `OWNER` users plus the stylist's linked user; there is no per-user opt-out |
 | | | |
 | | | |
 | | | |
