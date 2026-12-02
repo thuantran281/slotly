@@ -107,6 +107,7 @@ Add one row per week (or per meaningful session).
 | 2026-12-01 | Seed guard: refuses remote targets unless `SEED_ALLOW_DESTRUCTIVE=1`, always refuses `NODE_ENV=production`, prints the target without credentials, and is wired into `npx prisma db seed` | Seeded demo accounts still share `password123`; Playwright E2E still pending |
 | 2026-12-01 | Security headers: HSTS, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy (with `no-referrer` on `/b/*`), Permissions-Policy, enforced `frame-ancestors`, and a report-only CSP | Full CSP needs nonces/dynamic rendering; Playwright E2E still pending |
 | 2026-12-01 | Error monitoring: `onRequestError` plus a JSON log line, optional `ERROR_WEBHOOK_URL` forwarding, and a CSP report collector at `/api/csp-report`; paths and emails are scrubbed before reporting | No client-side error capture and no historical store; Playwright E2E still pending |
+| 2026-12-02 | Database-backed health check: `/api/health` runs a bounded `SELECT 1`, returns 503 with `database: down`, reports failures at most once per 5 minutes per instance, and sends `Cache-Control: no-store` | Unreachable hosts are bounded by the driver's ~5s connect timeout; Playwright E2E still pending |
 | | | |
 | | | |
 | | | |

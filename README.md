@@ -11,7 +11,7 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] Neon database connected and migrated
 - [x] Public read APIs (services, stylists, availability)
 - [x] Public booking creation API with DB overlap protection
-- [x] Unit tests (85) + integration concurrency test (opt-in via `TEST_DATABASE_URL`)
+- [x] Unit tests (88) + integration concurrency test (opt-in via `TEST_DATABASE_URL`)
 - [x] Public booking UI (`/book/[slug]`)
 - [x] Manage booking flow (`/b/[token]`, cancel/reschedule with 24h cutoff)
 - [x] Staff auth/dashboard (session login, protected `/dashboard`, role-filtered bookings, mark completed/no-show)
@@ -85,6 +85,10 @@ ERROR_WEBHOOK_URL=https://hooks.slack.com/services/...
 The payload works for Slack and Discord (`text` and `content` carry the same summary). Any other endpoint receives the full JSON report. Reports never include manage tokens, email addresses, or request bodies, so a webhook is safe to share with a team channel.
 
 If `ERROR_WEBHOOK_URL` is unset, reports stay in the Vercel function log. Moving to a dedicated provider such as Sentry later only requires changing `src/server/report-error.ts`.
+
+### Health check
+
+`GET /api/health` runs `SELECT 1` against Postgres and returns `200` with `{"ok":true,"database":"up","latencyMs":…}`. If the database is unreachable it returns `503` with `{"ok":false,"database":"down"}` and no error details. Point an uptime monitor at it; `Cache-Control: no-store` keeps caches out of the way, and repeated failures are reported to the webhook at most once every five minutes per instance.
 
 If email is not configured, local development logs the confirmation instead. Production logs an error and still creates the booking so a provider outage cannot block the booking flow.
 

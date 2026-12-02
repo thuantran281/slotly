@@ -10,7 +10,7 @@ This is a deliberate, small suite. No snapshot tests, no visual regression, no m
 
 | Type | Need | Tool | Scope | Target count |
 |---|---|---|---|---|
-| **Unit** | **Must** | Vitest | Pure rules in `src/lib/` | 85 tests |
+| **Unit** | **Must** | Vitest | Pure rules in `src/lib/` | 88 tests |
 | **Integration** | **Must** | Vitest + test Postgres | Server functions, DB constraint, permissions | ~7 tests |
 | **End-to-end** | **Must (limited)** | Playwright | 2–3 critical user journeys | 2–3 tests |
 | **Smoke** | **Nice, trivial** | script / Playwright | Deployed URL responds | 2 checks |
@@ -67,6 +67,10 @@ Manage tokens are replaced with `[token]`, query strings are dropped, email addr
 
 Both the legacy `csp-report` body and the modern Reporting API batch are parsed, `document-uri` becomes a token-free path, `script-sample` is discarded, unknown payloads are ignored, and a batch is capped at five.
 
+### `health.test.ts`
+
+The probe returns elapsed milliseconds only after the query settles, and a failed query propagates so the route can answer 503.
+
 ### Determinism
 
 Pass `now` into the pure functions instead of calling `Date.now()` inside them. Use `vi.setSystemTime()` for DST and cutoff tests. Never rely on "today" in a test.
@@ -104,7 +108,7 @@ Use a seeded test account and fixed seed data. Don't test every button.
 A tiny script against the live URL with `BASE_URL` set:
 
 - `GET /` → 200
-- `GET /api/health` → `{"ok":true}`
+- `GET /api/health` → `{"ok":true,"database":"up","latencyMs":…}` (503 with `"database":"down"` when the database is unreachable)
 - `GET /api/public/fade-and-co/services` → 200 and at least one service
 - `GET /book/fade-and-co` → 200
 
@@ -154,7 +158,7 @@ CI can run `npm test` on pull requests later. In phase 1, running locally is eno
 
 ## 9. Definition of done
 
-- [x] Unit tests pass, covering every Must business rule (85 passing, including DST, business-zone day ranges, rate limiting, the seed guard, security headers, and error-report scrubbing)
+- [x] Unit tests pass, covering every Must business rule (88 passing, including DST, business-zone day ranges, rate limiting, the seed guard, security headers, error-report scrubbing, and the health probe)
 - [ ] 7 integration tests pass, including the concurrent-booking test
 - [ ] 3 Playwright journeys pass
 - [x] Smoke check passes on the live URL
