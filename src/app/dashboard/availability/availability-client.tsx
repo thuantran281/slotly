@@ -22,7 +22,7 @@ export function AvailabilityClient({ timeZone }: { timeZone: string }) {
   const [selected, setSelected] = useState("");
   const [rules, setRules] = useState<Rule[]>([]);
   const [timeOff, setTimeOff] = useState<TimeOff[]>([]);
-  const [newRule, setNewRule] = useState<Rule>({ weekday: 1, startTime: "09:00", endTime: "17:00" });
+  const [newRule, setNewRule] = useState<Rule>({ weekday: 1, startTime: "09:00", endTime: "16:00" });
   const [newOff, setNewOff] = useState({ startsAt: "", endsAt: "", reason: "" });
   const [error, setError] = useState<string | null>(null);
 

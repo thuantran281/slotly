@@ -73,7 +73,7 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 
 - [x] Time-zone rendering everywhere ("2:00 PM your time") — shown in salon time with an explicit zone label
 - [ ] Empty states, loading states, error messages
-- [ ] Seed data that makes the demo look real
+- [x] Seed data that makes the demo look real
 - [x] Playwright test: public booking end to end
 - [ ] README: architecture sketch, decisions, screenshots, live link
 - [x] Final deploy + HTTP smoke test (fresh-browser pass still pending)
@@ -112,8 +112,9 @@ Add one row per week (or per meaningful session).
 | 2026-12-02 | New-booking staff email: the owner and assigned stylist get the customer's contact details and notes alongside the customer confirmation; both sends run in parallel and stay best-effort | Notification recipients are `OWNER` users plus the stylist's linked user; there is no per-user opt-out |
 | 2026-12-02 | Customer change emails: cancelling sends a receipt with a rebook link, rescheduling sends the old and new times with the manage link; both reuse the best-effort delivery helper | Staff are not emailed about changes yet; the dashboard is the source of truth for updates |
 | 2026-12-06 | Staff change emails: the owner and assigned stylist also get a notice when a customer cancels or reschedules; customer and staff sends run concurrently through one best-effort runner | Recipients are shared with the new-booking notice, so there is still no per-user opt-out |
-| 2026-12-06 | Customer notes in the dashboard: list and week views show the booking note, with newlines preserved, and the seeded booking carries a sample note | Notes are read-only here; staff cannot edit them from the dashboard |
+| 2026-12-06 | Customer notes in the dashboard: list and week views show the booking note, with newlines preserved, and seeded bookings carry sample notes | Notes are read-only here; staff cannot edit them from the dashboard |
 | 2026-12-06 | Integration suite unblocked: a guarded global setup rebuilds the test schema through the shared E2E migrator, and 7/7 tests pass; also fixed overlap detection so a Prisma 6 exclusion violation (`23P01`, `PrismaClientUnknownRequestError`) maps to `409` instead of `500` | `npm run test:integration` resets `TEST_DATABASE_URL` every run; remote targets need `SEED_ALLOW_DESTRUCTIVE=1` |
+| 2026-12-06 | Realistic demo seed: 6 customers and 22 bookings across last, current, and next week for all three stylists, covering `CONFIRMED`, `COMPLETED`, `NO_SHOW`, and `CANCELLED`, with notes on upcoming visits; every appointment is guarded to 09:00-16:00 salon time (stored as UTC), and week cards no longer wrap "No-show" | Statuses are derived from the clock, so a run late in the week shows a mostly completed week; demo accounts still share `password123` |
 | | | |
 | | | |
 | | | |

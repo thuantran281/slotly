@@ -5,6 +5,24 @@ import { checkSeedTarget } from "../src/lib/seed-guard";
 
 const prisma = new PrismaClient();
 const TZ = "America/New_York";
+// Salon hours in the business timezone. Availability rules and the seeded
+// bookings both stay inside this window, so the demo never shows a midnight or
+// late-evening appointment.
+const OPEN_TIME = "09:00";
+const CLOSE_TIME = "16:00";
+
+function minutesOfDay(time: string): number {
+  const [hours, minutes] = time.split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
+function formatClock(minutes: number): string {
+  const hours24 = Math.floor(minutes / 60);
+  const minutesPart = minutes % 60;
+  const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+  const suffix = hours24 < 12 ? "AM" : "PM";
+  return `${hours12}:${String(minutesPart).padStart(2, "0")} ${suffix}`;
+}
 
 async function main() {
   const guard = checkSeedTarget({
@@ -89,10 +107,15 @@ async function main() {
       });
     }
 
-    // Monday (1) through Friday (5), 09:00-17:00 local.
+    // Monday (1) through Friday (5), salon hours.
     for (let weekday = 1; weekday <= 5; weekday += 1) {
       await prisma.availabilityRule.create({
-        data: { stylistId: stylist.id, weekday, startTime: "09:00", endTime: "17:00" },
+        data: {
+          stylistId: stylist.id,
+          weekday,
+          startTime: OPEN_TIME,
+          endTime: CLOSE_TIME,
+        },
       });
     }
   }
@@ -107,32 +130,135 @@ async function main() {
     },
   });
 
-  const customer = await prisma.customer.create({
-    data: { email: "demo.customer@example.com", name: "Demo Customer", phone: "555-0100" },
-  });
+  const customers = [];
+  for (const data of [
+    { name: "Marcus Reed", email: "marcus.reed@example.com", phone: "555-0101" },
+    { name: "Priya Shah", email: "priya.shah@example.com", phone: "555-0102" },
+    { name: "Tom Becker", email: "tom.becker@example.com", phone: "555-0103" },
+    { name: "Elena Ortiz", email: "elena.ortiz@example.com", phone: "555-0104" },
+    { name: "Dev Patel", email: "dev.patel@example.com", phone: "555-0105" },
+    { name: "Nina Hoffman", email: "nina.hoffman@example.com", phone: "555-0106" },
+  ]) {
+    customers.push(await prisma.customer.create({ data }));
+  }
 
-  const bookingDay = DateTime.now().setZone(TZ).plus({ days: 1 });
-  const haircut = services[0];
-  const startsAt = bookingDay.set({ hour: 10, minute: 0, second: 0, millisecond: 0 }).toJSDate();
-  const endsAt = new Date(startsAt.getTime() + haircut.durationMin * 60_000);
+  const now = DateTime.now().setZone(TZ);
+  // Anchor on this week's Sunday so the demo always lines up with the
+  // dashboard's default week (Sunday through Saturday). Offsets below are
+  // relative to that Sunday: 1 = Monday, 5 = Friday, 8 = next Monday.
+  const weekStart = now.startOf("day").minus({ days: now.weekday % 7 });
 
-  await prisma.booking.create({
-    data: {
-      businessId: business.id,
-      stylistId: stylists[0].id,
-      serviceId: haircut.id,
-      customerId: customer.id,
-      startsAt,
-      endsAt,
-      blockedUntil: new Date(endsAt.getTime() + haircut.bufferAfterMin * 60_000),
-      status: BookingStatus.CONFIRMED,
-      cancelToken: randomUUID(),
-      notes: "Prefers a scissor cut and fragrance-free products.",
-    },
-  });
+  type BookingSeed = {
+    dayOffset: number;
+    // Salon-local clock time; Prisma serializes the resulting instant as UTC.
+    hour: number;
+    minute: number;
+    stylist: number;
+    service: number;
+    customer: number;
+    status?: BookingStatus;
+    notes?: string;
+  };
+
+  // A believable salon week: last week is history, this week mixes finished and
+  // upcoming appointments, and next Monday is booked. Times never overlap per
+  // stylist, so the `no_overlap` constraint holds even with buffers included.
+  const bookingSeeds: BookingSeed[] = [
+    // Last week — always in the past, so every terminal status is represented.
+    { dayOffset: -6, hour: 10, minute: 0, stylist: 0, service: 0, customer: 0 },
+    { dayOffset: -5, hour: 11, minute: 0, stylist: 1, service: 2, customer: 1 },
+    { dayOffset: -4, hour: 13, minute: 0, stylist: 2, service: 1, customer: 2, status: BookingStatus.NO_SHOW },
+    { dayOffset: -3, hour: 14, minute: 30, stylist: 0, service: 4, customer: 3 },
+    { dayOffset: -2, hour: 9, minute: 30, stylist: 1, service: 0, customer: 4, status: BookingStatus.CANCELLED },
+    // This week.
+    { dayOffset: 1, hour: 9, minute: 0, stylist: 0, service: 0, customer: 0 },
+    { dayOffset: 1, hour: 11, minute: 0, stylist: 1, service: 2, customer: 1 },
+    { dayOffset: 1, hour: 14, minute: 30, stylist: 2, service: 1, customer: 2 },
+    { dayOffset: 2, hour: 10, minute: 0, stylist: 0, service: 4, customer: 3 },
+    { dayOffset: 2, hour: 12, minute: 0, stylist: 1, service: 0, customer: 4 },
+    { dayOffset: 2, hour: 15, minute: 0, stylist: 2, service: 3, customer: 1, notes: "Twin boys — keep it short." },
+    { dayOffset: 3, hour: 9, minute: 30, stylist: 0, service: 0, customer: 5, notes: "Allergic to coconut-based products." },
+    { dayOffset: 3, hour: 11, minute: 30, stylist: 1, service: 4, customer: 0 },
+    { dayOffset: 3, hour: 13, minute: 0, stylist: 2, service: 2, customer: 3, notes: "Going lighter for the holidays; patch test on file." },
+    { dayOffset: 4, hour: 10, minute: 0, stylist: 0, service: 2, customer: 2 },
+    { dayOffset: 4, hour: 14, minute: 0, stylist: 1, service: 1, customer: 4 },
+    { dayOffset: 5, hour: 9, minute: 0, stylist: 0, service: 0, customer: 1 },
+    { dayOffset: 5, hour: 10, minute: 30, stylist: 2, service: 4, customer: 5 },
+    { dayOffset: 5, hour: 13, minute: 0, stylist: 1, service: 0, customer: 3 },
+    // Next Monday.
+    { dayOffset: 8, hour: 10, minute: 0, stylist: 0, service: 0, customer: 0 },
+    { dayOffset: 8, hour: 11, minute: 0, stylist: 1, service: 2, customer: 5 },
+    { dayOffset: 8, hour: 15, minute: 30, stylist: 2, service: 1, customer: 2, notes: "Prefers a straight-razor finish." },
+  ];
+
+  let earliestStartMinutes = Number.POSITIVE_INFINITY;
+  let latestEndMinutes = 0;
+
+  for (const seed of bookingSeeds) {
+    const service = services[seed.service];
+    const startsAt = weekStart.plus({ days: seed.dayOffset }).set({
+      hour: seed.hour,
+      minute: seed.minute,
+      second: 0,
+      millisecond: 0,
+    });
+    const endsAt = startsAt.plus({ minutes: service.durationMin });
+    const blockedUntil = endsAt.plus({ minutes: service.bufferAfterMin });
+    const isPast = endsAt.toMillis() < now.toMillis();
+
+    // Keep every demo appointment inside salon hours, including its buffer.
+    const startMinutes = startsAt.hour * 60 + startsAt.minute;
+    const endMinutes = blockedUntil.hour * 60 + blockedUntil.minute;
+    if (
+      !blockedUntil.hasSame(startsAt, "day") ||
+      startMinutes < minutesOfDay(OPEN_TIME) ||
+      endMinutes > minutesOfDay(CLOSE_TIME)
+    ) {
+      throw new Error(
+        `Seeded booking for ${customers[seed.customer].name} falls outside ${OPEN_TIME}-${CLOSE_TIME} ${TZ}`,
+      );
+    }
+    earliestStartMinutes = Math.min(earliestStartMinutes, startMinutes);
+    latestEndMinutes = Math.max(latestEndMinutes, endMinutes);
+
+    // A future appointment cannot be a no-show yet; cancelling ahead of time is
+    // normal, so that status is kept as-is.
+    let status: BookingStatus = isPast
+      ? BookingStatus.COMPLETED
+      : BookingStatus.CONFIRMED;
+    if (seed.status === BookingStatus.NO_SHOW && isPast) {
+      status = BookingStatus.NO_SHOW;
+    } else if (seed.status === BookingStatus.CANCELLED) {
+      status = BookingStatus.CANCELLED;
+    }
+
+    await prisma.booking.create({
+      data: {
+        businessId: business.id,
+        stylistId: stylists[seed.stylist].id,
+        serviceId: service.id,
+        customerId: customers[seed.customer].id,
+        startsAt: startsAt.toJSDate(),
+        endsAt: endsAt.toJSDate(),
+        blockedUntil: blockedUntil.toJSDate(),
+        status,
+        cancelToken: randomUUID(),
+        notes: seed.notes,
+        createdAt: startsAt.minus({ days: 3, hours: 2 }).toJSDate(),
+        cancelledAt:
+          status === BookingStatus.CANCELLED
+            ? startsAt.minus({ hours: 20 }).toJSDate()
+            : null,
+      },
+    });
+  }
+
+  const bookingWindow = Number.isFinite(earliestStartMinutes)
+    ? ` (${formatClock(earliestStartMinutes)}-${formatClock(latestEndMinutes)} ${TZ})`
+    : "";
 
   console.log(
-    `Seeded ${business.name}: ${stylists.length} stylists, ${services.length} services, 1 booking.`,
+    `Seeded ${business.name}: ${stylists.length} stylists, ${services.length} services, ${customers.length} customers, ${bookingSeeds.length} bookings${bookingWindow}.`,
   );
 }
 

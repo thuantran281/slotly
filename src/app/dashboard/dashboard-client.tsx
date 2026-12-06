@@ -292,8 +292,8 @@ export function DashboardClient({
                             </div>
                             {b.status === "CONFIRMED" && (
                               <div className="mt-2 flex gap-1">
-                                <button onClick={() => void setBookingStatus(b.id, "COMPLETED")} className="rounded border border-zinc-300 px-1.5 py-0.5">Complete</button>
-                                <button onClick={() => void setBookingStatus(b.id, "NO_SHOW")} className="rounded border border-zinc-300 px-1.5 py-0.5">No-show</button>
+                                <button onClick={() => void setBookingStatus(b.id, "COMPLETED")} className="whitespace-nowrap rounded border border-zinc-300 px-1.5 py-0.5">Complete</button>
+                                <button onClick={() => void setBookingStatus(b.id, "NO_SHOW")} className="whitespace-nowrap rounded border border-zinc-300 px-1.5 py-0.5">No-show</button>
                               </div>
                             )}
                           </div>
