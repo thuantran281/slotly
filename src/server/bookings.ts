@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Prisma, type Booking, type BookingStatus } from "@prisma/client";
+import { type Booking, type BookingStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getAvailableSlots } from "@/lib/slots";
 import { businessZone } from "@/lib/timezone";
@@ -10,6 +10,7 @@ import {
 } from "@/server/email";
 import { runBestEffortEmails } from "@/server/email-jobs";
 import { staffRecipientEmails } from "@/server/staff-recipients";
+import { isNoOverlapError } from "@/server/prisma-errors";
 import { DateTime } from "luxon";
 
 export class BookingError extends Error {
@@ -31,21 +32,6 @@ export interface CreateBookingResult {
     cancelToken: string;
     managePath: string;
   };
-}
-
-function isNoOverlapError(error: unknown): boolean {
-  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
-  if (error.code === "P2004") return true;
-  if (error.code === "P2034") return true;
-  // Postgres exclusion violations surface as P2010/raw or other codes depending on Prisma version.
-  const meta = JSON.stringify(error.meta ?? "").toLowerCase();
-  const message = error.message.toLowerCase();
-  return (
-    meta.includes("no_overlap") ||
-    meta.includes("23p01") ||
-    message.includes("no_overlap") ||
-    message.includes("exclusion")
-  );
 }
 
 function sameInstant(a: Date, b: Date): boolean {

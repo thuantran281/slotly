@@ -10,6 +10,7 @@ import {
   sendStaffBookingReschedule,
 } from "@/server/email";
 import { runBestEffortEmails } from "@/server/email-jobs";
+import { isNoOverlapError } from "@/server/prisma-errors";
 import { staffRecipientEmails } from "@/server/staff-recipients";
 import { DateTime } from "luxon";
 
@@ -193,14 +194,6 @@ export async function cancelBookingByToken(token: string, now = new Date()): Pro
   );
 
   return toView(updated, now);
-}
-
-function isNoOverlapError(error: unknown): boolean {
-  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
-  if (error.code === "P2004" || error.code === "P2034") return true;
-  const meta = JSON.stringify(error.meta ?? "").toLowerCase();
-  const message = error.message.toLowerCase();
-  return meta.includes("no_overlap") || meta.includes("23p01") || message.includes("no_overlap") || message.includes("exclusion");
 }
 
 function sameInstant(a: Date, b: Date) {

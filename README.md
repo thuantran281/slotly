@@ -11,7 +11,7 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] Neon database connected and migrated
 - [x] Public read APIs (services, stylists, availability)
 - [x] Public booking creation API with DB overlap protection
-- [x] Unit tests (88) + integration concurrency test (opt-in via `TEST_DATABASE_URL`)
+- [x] Unit tests (100) + 7 integration tests (including the concurrency guard)
 - [x] Playwright E2E (4 journeys) against a disposable database
 - [x] Public booking UI (`/book/[slug]`)
 - [x] Manage booking flow (`/b/[token]`, cancel/reschedule with 24h cutoff)
@@ -102,7 +102,7 @@ If `ERROR_WEBHOOK_URL` is unset, reports stay in the Vercel function log. Moving
 ```bash
 npm run typecheck        # TypeScript
 npm test                 # Unit tests (tests/unit)
-npm run test:integration # Integration tests; requires TEST_DATABASE_URL
+npm run test:integration # Resets TEST_DATABASE_URL, then runs 7 integration tests
 npm run test:e2e         # Playwright journeys; requires E2E_DATABASE_URL
 npm run build            # Production build
 npm run smoke            # defaults to http://localhost:3000

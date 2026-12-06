@@ -50,7 +50,7 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 - [x] `POST /api/public/[slug]/bookings` inside a transaction; map constraint violation → `409`
 - [x] Public booking flow UI (service → stylist → date → slot → details)
 - [x] Confirmation email with the token link via Resend (configure `RESEND_API_KEY`, `BOOKING_FROM_EMAIL`, and `SITE_URL` in Vercel)
-- [x] Concurrency integration test: two parallel requests → one success, one `409` (opt-in via `TEST_DATABASE_URL`)
+- [x] Concurrency integration test: two parallel requests → one success, one `409` (auto-prepared `TEST_DATABASE_URL`)
 
 **Done when:** you cannot double-book, even when firing requests in parallel, and a customer receives a confirmation.
 
@@ -113,6 +113,7 @@ Add one row per week (or per meaningful session).
 | 2026-12-02 | Customer change emails: cancelling sends a receipt with a rebook link, rescheduling sends the old and new times with the manage link; both reuse the best-effort delivery helper | Staff are not emailed about changes yet; the dashboard is the source of truth for updates |
 | 2026-12-06 | Staff change emails: the owner and assigned stylist also get a notice when a customer cancels or reschedules; customer and staff sends run concurrently through one best-effort runner | Recipients are shared with the new-booking notice, so there is still no per-user opt-out |
 | 2026-12-06 | Customer notes in the dashboard: list and week views show the booking note, with newlines preserved, and the seeded booking carries a sample note | Notes are read-only here; staff cannot edit them from the dashboard |
+| 2026-12-06 | Integration suite unblocked: a guarded global setup rebuilds the test schema through the shared E2E migrator, and 7/7 tests pass; also fixed overlap detection so a Prisma 6 exclusion violation (`23P01`, `PrismaClientUnknownRequestError`) maps to `409` instead of `500` | `npm run test:integration` resets `TEST_DATABASE_URL` every run; remote targets need `SEED_ALLOW_DESTRUCTIVE=1` |
 | | | |
 | | | |
 | | | |

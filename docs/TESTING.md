@@ -10,8 +10,8 @@ This is a deliberate, small suite. No snapshot tests, no visual regression, no m
 
 | Type | Need | Tool | Scope | Target count |
 |---|---|---|---|---|
-| **Unit** | **Must** | Vitest | Pure rules in `src/lib/` | 88 tests |
-| **Integration** | **Must** | Vitest + test Postgres | Server functions, DB constraint, permissions | ~7 tests |
+| **Unit** | **Must** | Vitest | Pure rules in `src/lib/` | 100 tests |
+| **Integration** | **Must** | Vitest + test Postgres | Server functions, DB constraint, permissions | 7 tests |
 | **End-to-end** | **Must (limited)** | Playwright | 2–4 critical user journeys | 4 tests |
 | **Smoke** | **Nice, trivial** | script / Playwright | Deployed URL responds | 2 checks |
 | **Performance** | **Manual only** | stopwatch / browser devtools | One latency measurement | 1 number in README |
@@ -79,7 +79,7 @@ Pass `now` into the pure functions instead of calling `Date.now()` inside them. 
 
 ## 3. Integration tests (`tests/integration/`)
 
-Use a **separate test database** (`TEST_DATABASE_URL`) — a local Postgres or a free Neon branch. Run `prisma migrate deploy` against it before the suite. No Testcontainers; that's unnecessary complexity here.
+Use a **separate test database** (`TEST_DATABASE_URL`) — a local Postgres or a free Neon branch. Create the empty database first (for example `createdb slotly_test`), then point `TEST_DATABASE_URL` at it; the setup owns everything inside the `public` schema. The integration Vitest config runs a `globalSetup` that drops the `public` schema, reapplies every migration through the same guarded migrator Playwright uses, and then runs the suite, so no separate prepare command is needed. It uses `prisma db execute --url` rather than `prisma migrate deploy` because `.env` points at the production branch. A remote test target is still refused unless `SEED_ALLOW_DESTRUCTIVE=1` is set. No Testcontainers; that's unnecessary complexity here.
 
 1. Creating a booking persists it and returns a manage token
 2. **Two concurrent creates for the same slot → one success, one `409`** (BR-03, the most important test in the project)
@@ -163,8 +163,8 @@ CI can run `npm test` on pull requests later. In phase 1, running locally is eno
 
 ## 9. Definition of done
 
-- [x] Unit tests pass, covering every Must business rule (88 passing, including DST, business-zone day ranges, rate limiting, the seed guard, security headers, error-report scrubbing, and the health probe)
-- [ ] 7 integration tests pass, including the concurrent-booking test
+- [x] Unit tests pass, covering every Must business rule (100 passing, including DST, business-zone day ranges, rate limiting, the seed guard, security headers, error-report scrubbing, and the health probe)
+- [x] 7 integration tests pass, including the concurrent-booking test
 - [x] 4 Playwright journeys pass (auth guard, owner sign-in/out, booking + cancel, reschedule)
 - [x] Smoke check passes on the live URL
 - [ ] One measured availability latency recorded in the README
