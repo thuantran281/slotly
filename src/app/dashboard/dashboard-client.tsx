@@ -11,6 +11,7 @@ import {
   todayInZone,
 } from "@/lib/day-range";
 import type { SessionUser } from "@/lib/auth";
+import { EmptyState, ErrorState, LoadingBlock } from "@/components/feedback";
 
 type Booking = {
   id: string;
@@ -136,6 +137,40 @@ export function DashboardClient({
     return days.map((day) => byDay.get(day) ?? []);
   }, [bookings, days, timeZone]);
 
+  const hasFilters = status !== "" || stylistId !== "";
+
+  const emptyState = (
+    <EmptyState
+      title={hasFilters ? "No bookings match these filters" : "No bookings this week"}
+      description={
+        hasFilters
+          ? "Try another week, or clear the status and stylist filters."
+          : "Nothing is scheduled for this week yet. Bookings customers make online appear here."
+      }
+    >
+      {hasFilters ? (
+        <button
+          type="button"
+          onClick={() => {
+            setStatus("");
+            setStylistId("");
+          }}
+          className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
+        >
+          Clear filters
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setWeekStartDay((day) => addDaysToDay(day, 7))}
+          className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
+        >
+          Go to next week
+        </button>
+      )}
+    </EmptyState>
+  );
+
   return (
     <main className="min-h-screen bg-zinc-50 px-6 py-10 text-zinc-900">
       <div className="mx-auto max-w-6xl">
@@ -199,7 +234,23 @@ export function DashboardClient({
           </button>
         </div>
 
-        {error && <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+        {error && (
+          <div className="mt-4">
+            <ErrorState
+              title={
+                bookings.length === 0 && !loading
+                  ? "Couldn't load the schedule"
+                  : "That update didn't go through"
+              }
+              message={error}
+              onRetry={
+                bookings.length === 0 && !loading
+                  ? () => void load()
+                  : undefined
+              }
+            />
+          </div>
+        )}
 
         {view === "list" ? (
           <div className="mt-6 overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-zinc-200">
@@ -216,9 +267,9 @@ export function DashboardClient({
               </thead>
               <tbody>
                 {loading ? (
-                  <tr><td className="px-4 py-6 text-zinc-500" colSpan={6}>Loading...</td></tr>
+                  <tr><td className="px-4 py-6" colSpan={6}><LoadingBlock label="Loading bookings" rows={4} /></td></tr>
                 ) : bookings.length === 0 ? (
-                  <tr><td className="px-4 py-6 text-zinc-500" colSpan={6}>No bookings in this range.</td></tr>
+                  <tr><td className="px-4 py-4" colSpan={6}>{emptyState}</td></tr>
                 ) : bookings.map((b) => (
                   <tr key={b.id} className="border-t border-zinc-100 align-top">
                     <td className="px-4 py-3">{fmt(b.startsAt, timeZone)}</td>
@@ -251,7 +302,9 @@ export function DashboardClient({
         ) : (
           <div className="mt-6 overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-zinc-200">
             {loading ? (
-              <div className="px-4 py-6 text-sm text-zinc-500">Loading...</div>
+              <div className="p-4"><LoadingBlock label="Loading week" rows={4} /></div>
+            ) : bookings.length === 0 ? (
+              <div className="p-4">{emptyState}</div>
             ) : (
               <div className="grid min-w-[980px] grid-cols-7 divide-x divide-zinc-200">
                 {days.map((day, i) => {

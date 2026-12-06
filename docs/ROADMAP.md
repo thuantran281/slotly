@@ -72,7 +72,7 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 ## Week 6 — Polish & ship
 
 - [x] Time-zone rendering everywhere ("2:00 PM your time") — shown in salon time with an explicit zone label
-- [ ] Empty states, loading states, error messages
+- [x] Empty states, loading states, error messages
 - [x] Seed data that makes the demo look real
 - [x] Playwright test: public booking end to end
 - [ ] README: architecture sketch, decisions, screenshots, live link
@@ -115,6 +115,7 @@ Add one row per week (or per meaningful session).
 | 2026-12-06 | Customer notes in the dashboard: list and week views show the booking note, with newlines preserved, and seeded bookings carry sample notes | Notes are read-only here; staff cannot edit them from the dashboard |
 | 2026-12-06 | Integration suite unblocked: a guarded global setup rebuilds the test schema through the shared E2E migrator, and 7/7 tests pass; also fixed overlap detection so a Prisma 6 exclusion violation (`23P01`, `PrismaClientUnknownRequestError`) maps to `409` instead of `500` | `npm run test:integration` resets `TEST_DATABASE_URL` every run; remote targets need `SEED_ALLOW_DESTRUCTIVE=1` |
 | 2026-12-06 | Realistic demo seed: 6 customers and 22 bookings across last, current, and next week for all three stylists, covering `CONFIRMED`, `COMPLETED`, `NO_SHOW`, and `CANCELLED`, with notes on upcoming visits; every appointment is guarded to 09:00-16:00 salon time (stored as UTC), and week cards no longer wrap "No-show" | Statuses are derived from the clock, so a run late in the week shows a mostly completed week; demo accounts still share `password123` |
+| 2026-12-06 | Empty, loading, and error states: shared `LoadingBlock` / `EmptyState` / `ErrorState` primitives, a branded 404 and root error boundary, retry actions on failed loads, an invalid-manage-link page, and filtered-empty vs. empty-week dashboard messaging | The invalid-manage-link check is a manual/temporary Playwright check, not a permanent fifth journey; the E2E suite stays at four |
 | | | |
 | | | |
 | | | |

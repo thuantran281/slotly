@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { dayRangeInZone, resolveTimeZone, todayInZone } from "@/lib/day-range";
+import { EmptyState, ErrorState, LoadingBlock } from "@/components/feedback";
 
 type Service = {
   id: string;
@@ -82,6 +84,7 @@ export function BookingFlow({ slug }: { slug: string }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<BookingResult | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const selectedService = useMemo(
     () => services.find((s) => s.id === serviceId) ?? null,
@@ -116,7 +119,7 @@ export function BookingFlow({ slug }: { slug: string }) {
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, reloadKey]);
 
   useEffect(() => {
     if (!serviceId) {
@@ -147,7 +150,7 @@ export function BookingFlow({ slug }: { slug: string }) {
     return () => {
       active = false;
     };
-  }, [slug, serviceId]);
+  }, [slug, serviceId, reloadKey]);
 
   useEffect(() => {
     if (!serviceId || !stylistId || !day) {
@@ -183,7 +186,7 @@ export function BookingFlow({ slug }: { slug: string }) {
     return () => {
       active = false;
     };
-  }, [slug, serviceId, stylistId, day, timeZone]);
+  }, [slug, serviceId, stylistId, day, timeZone, reloadKey]);
 
   async function submit() {
     if (!serviceId || !stylistId || !startsAt) return;
@@ -247,6 +250,29 @@ export function BookingFlow({ slug }: { slug: string }) {
     );
   }
 
+  if (error && services.length === 0 && !loadingServices) {
+    return (
+      <main className="min-h-screen bg-zinc-50 px-6 py-12 text-zinc-900">
+        <div className="mx-auto max-w-2xl space-y-4">
+          <ErrorState
+            title="Couldn't load this salon"
+            message={error}
+            onRetry={() => {
+              setError(null);
+              setReloadKey((key) => key + 1);
+            }}
+          />
+          <Link
+            href="/"
+            className="inline-flex rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
+          >
+            Back to home
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
   const canSubmit =
     !!serviceId &&
     !!stylistId &&
@@ -267,8 +293,8 @@ export function BookingFlow({ slug }: { slug: string }) {
         </p>
 
         {error && (
-          <div className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            {error}
+          <div className="mt-6">
+            <ErrorState message={error} />
           </div>
         )}
 
@@ -276,7 +302,14 @@ export function BookingFlow({ slug }: { slug: string }) {
           <section className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-zinc-200">
             <h2 className="text-lg font-semibold">1. Service</h2>
             {loadingServices ? (
-              <p className="mt-3 text-sm text-zinc-500">Loading services...</p>
+              <div className="mt-4"><LoadingBlock label="Loading services" rows={2} /></div>
+            ) : services.length === 0 ? (
+              <div className="mt-4">
+                <EmptyState
+                  title="No services available"
+                  description="This salon isn't taking online bookings for any service right now. Please check back soon."
+                />
+              </div>
             ) : (
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {services.map((service) => {
@@ -308,7 +341,14 @@ export function BookingFlow({ slug }: { slug: string }) {
             {!serviceId ? (
               <p className="mt-3 text-sm text-zinc-500">Select a service first.</p>
             ) : loadingStylists ? (
-              <p className="mt-3 text-sm text-zinc-500">Loading stylists...</p>
+              <div className="mt-4"><LoadingBlock label="Loading stylists" rows={2} /></div>
+            ) : stylists.length === 0 ? (
+              <div className="mt-4">
+                <EmptyState
+                  title="No stylists offer this service"
+                  description="Try choosing a different service above."
+                />
+              </div>
             ) : (
               <div className="mt-4 grid gap-3 sm:grid-cols-3">
                 {stylists.map((stylist) => {
@@ -358,9 +398,9 @@ export function BookingFlow({ slug }: { slug: string }) {
                 </p>
                 <div className="mt-4">
                   {loadingSlots ? (
-                    <p className="text-sm text-zinc-500">Loading available times...</p>
+                    <div className="mt-2"><LoadingBlock label="Loading available times" rows={2} /></div>
                   ) : slots.length === 0 ? (
-                    <p className="text-sm text-zinc-500">No available times for this day.</p>
+                    <p className="text-sm text-zinc-500">No open times on this day. Try another date.</p>
                   ) : (
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                       {slots.map((slot) => {

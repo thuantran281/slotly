@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { EmptyState, ErrorState, LoadingBlock } from "@/components/feedback";
 
 type Service = { id: string; name: string };
 type Stylist = { id: string; name: string; color: string; isActive: boolean; services: { service: Service }[] };
@@ -12,6 +13,7 @@ export function StylistsClient() {
   const [name, setName] = useState("");
   const [color, setColor] = useState("#e11d48");
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   async function load() {
     const [sRes, svRes] = await Promise.all([fetch("/api/stylists"), fetch("/api/services")]);
@@ -20,14 +22,27 @@ export function StylistsClient() {
     if (!svRes.ok) throw new Error(svData.error || "Failed services");
     setStylists(sData.stylists); setServices(svData.services);
   }
-  useEffect(() => { load().catch((e) => setError(e.message)); }, []);
+
+  async function reload() {
+    setError(null);
+    setLoading(true);
+    try {
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { void reload(); }, []);
 
   async function create(e: React.FormEvent) {
     e.preventDefault(); setError(null);
     const res = await fetch("/api/stylists", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, color, isActive: true }) });
     const data = await res.json();
     if (!res.ok) { setError(data.error || "Create failed"); return; }
-    setName(""); await load();
+    setName(""); await reload();
   }
 
   async function saveStylist(s: Stylist) {
@@ -42,21 +57,30 @@ export function StylistsClient() {
     const res = await fetch(`/api/stylists/${stylistId}/services`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ serviceIds }) });
     const data = await res.json();
     if (!res.ok) { setError(data.error || "Assignment failed"); return; }
-    await load();
+    await reload();
   }
 
   return (
     <main className="min-h-screen bg-zinc-50 px-6 py-10 text-zinc-900">
       <div className="mx-auto max-w-5xl">
         <div className="flex items-center justify-between"><h1 className="text-3xl font-bold">Stylists</h1><Link href="/dashboard" className="text-sm text-rose-600 underline">Back to dashboard</Link></div>
-        {error && <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+        {error && <div className="mt-4"><ErrorState message={error} onRetry={() => void reload()} /></div>}
         <form onSubmit={create} className="mt-6 flex flex-wrap gap-3 rounded-2xl bg-white p-4 ring-1 ring-zinc-200">
           <input className="rounded border px-3 py-2" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} required />
           <input className="h-10 w-16 rounded border px-1 py-1" type="color" value={color} onChange={(e) => setColor(e.target.value)} />
           <button className="rounded bg-rose-600 px-4 py-2 text-sm font-semibold text-white">Add stylist</button>
         </form>
         <div className="mt-6 space-y-4">
-          {stylists.map((s) => {
+          {loading ? (
+            <div className="rounded-xl bg-white p-4 ring-1 ring-zinc-200">
+              <LoadingBlock label="Loading stylists" rows={4} />
+            </div>
+          ) : stylists.length === 0 ? (
+            <EmptyState
+              title="No stylists yet"
+              description="Add a stylist with the form above, then assign the services they offer."
+            />
+          ) : stylists.map((s) => {
             const selected = new Set(s.services.map((x) => x.service.id));
             return (
               <div key={s.id} className="rounded-xl bg-white p-4 ring-1 ring-zinc-200">

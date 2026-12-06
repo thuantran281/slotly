@@ -18,11 +18,33 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] Staff auth/dashboard (session login, protected `/dashboard`, role-filtered bookings, mark completed/no-show)
 - [x] Week calendar dashboard view (FR-12)
 - [x] Confirmation email integration (Resend; configure env vars in Vercel)
+- [x] Empty, loading, and error states across public and staff pages
+- [x] Screenshots and architecture notes in the README
 - [x] MVP deployed
 
 **Live demo:** https://slotly-theta-seven.vercel.app/
 
 > The demo database is seeded with fake data, and the login page prints the demo owner credentials on purpose. If this deployment ever accepts real bookings, remove that hint and rotate the owner password before sharing the URL.
+
+## Screenshots
+
+Empty, loading, and error states across the public and staff surfaces:
+
+![Staff dashboard with an empty week](docs/screenshots/dashboard-empty-week.png)
+
+![Branded 404 page for unknown routes](docs/screenshots/404-not-found.png)
+
+![Friendly invalid manage link state](docs/screenshots/manage-link-invalid.png)
+
+![Booking page error state with retry](docs/screenshots/booking-salon-load-error.png)
+
+## Architecture
+
+- `src/app` — App Router pages and route handlers; server components for reads, thin client components for interactive flows.
+- `src/lib` — pure, framework-free helpers: slot engine, time zones / day ranges, rate limits, auth/JWT utilities.
+- `src/server` — Prisma access, email delivery, error monitoring/reporting.
+- `src/components` — shared UI primitives (loading, empty, error states).
+- Data safety — bookings are inserted inside a transaction guarded by a Postgres exclusion constraint (`no_overlap`) with a `409` mapping for conflicts.
 
 ## Quick facts
 

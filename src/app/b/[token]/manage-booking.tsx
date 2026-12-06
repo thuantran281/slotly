@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { dateInZone, dayRangeInZone } from "@/lib/day-range";
+import { EmptyState, ErrorState, LoadingBlock } from "@/components/feedback";
 
 type BookingView = {
   booking: {
@@ -27,10 +29,22 @@ function formatTime(iso: string, tz: string) {
   return new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: tz }).format(new Date(iso));
 }
 
+class HttpError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "HttpError";
+    this.status = status;
+  }
+}
+
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
   const data = (await res.json()) as T & { error?: string };
-  if (!res.ok) throw new Error((data as { error?: string }).error || "Request failed");
+  if (!res.ok) {
+    throw new HttpError((data as { error?: string }).error || "Request failed", res.status);
+  }
   return data;
 }
 
@@ -38,6 +52,7 @@ export function ManageBooking({ token }: { token: string }) {
   const [view, setView] = useState<BookingView | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [rescheduling, setRescheduling] = useState(false);
@@ -50,6 +65,7 @@ export function ManageBooking({ token }: { token: string }) {
   async function load() {
     setLoading(true);
     setError(null);
+    setErrorStatus(null);
     try {
       const data = await getJson<BookingView>(`/api/public/bookings/${encodeURIComponent(token)}`);
       setView(data);
@@ -57,6 +73,7 @@ export function ManageBooking({ token }: { token: string }) {
       setDay(dateInZone(new Date(data.booking.startsAt), data.business.timezone));
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load booking");
+      setErrorStatus(e instanceof HttpError ? e.status : null);
     } finally {
       setLoading(false);
     }
@@ -149,12 +166,60 @@ export function ManageBooking({ token }: { token: string }) {
   }, [view?.booking.status]);
 
   if (loading) {
-    return <main className="min-h-screen bg-zinc-50 px-6 py-12"><div className="mx-auto max-w-2xl text-zinc-600">Loading booking...</div></main>;
+    return (
+      <main className="min-h-screen bg-zinc-50 px-6 py-12">
+        <div className="mx-auto max-w-2xl rounded-2xl bg-white p-8 shadow-sm ring-1 ring-zinc-200">
+          <LoadingBlock label="Loading booking" rows={4} />
+        </div>
+      </main>
+    );
   }
   if (error && !view) {
-    return <main className="min-h-screen bg-zinc-50 px-6 py-12"><div className="mx-auto max-w-2xl rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">{error}</div></main>;
+    if (errorStatus === 404) {
+      return (
+        <main className="min-h-screen bg-zinc-50 px-6 py-12">
+          <div className="mx-auto max-w-2xl rounded-2xl bg-white p-8 shadow-sm ring-1 ring-zinc-200">
+            <p className="text-sm font-semibold uppercase tracking-widest text-rose-600">Slotly</p>
+            <h1 className="mt-3 text-3xl font-bold tracking-tight">This link isn&apos;t valid</h1>
+            <p className="mt-3 text-zinc-600">
+              We couldn&apos;t find a booking for this link. It may have been
+              replaced, or the address was copied incorrectly. If you just
+              booked, use the manage link in your confirmation email.
+            </p>
+            <Link
+              href="/"
+              className="mt-6 inline-flex rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700"
+            >
+              Go to the booking page
+            </Link>
+          </div>
+        </main>
+      );
+    }
+    return (
+      <main className="min-h-screen bg-zinc-50 px-6 py-12">
+        <div className="mx-auto max-w-2xl">
+          <ErrorState
+            title="Couldn't load this booking"
+            message={error}
+            onRetry={() => void load()}
+          />
+        </div>
+      </main>
+    );
   }
-  if (!view) return null;
+  if (!view) {
+    return (
+      <main className="min-h-screen bg-zinc-50 px-6 py-12">
+        <div className="mx-auto max-w-2xl">
+          <EmptyState
+            title="Booking not found"
+            description="This link doesn't point at a booking we can show."
+          />
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen bg-zinc-50 px-6 py-12 text-zinc-900">
@@ -165,7 +230,7 @@ export function ManageBooking({ token }: { token: string }) {
           <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusColor}`}>{view.booking.status}</span>
         </div>
 
-        {error && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+        {error && <div className="mt-4"><ErrorState message={error} /></div>}
 
         <dl className="mt-6 grid gap-3 text-sm">
           <div><dt className="text-zinc-500">Service</dt><dd className="font-medium">{view.service.name}</dd></div>
@@ -202,9 +267,9 @@ export function ManageBooking({ token }: { token: string }) {
             <p className="mt-2 text-xs text-zinc-500">Times shown in {slotsTz}.</p>
             <div className="mt-4">
               {loadingSlots ? (
-                <p className="text-sm text-zinc-500">Loading available times...</p>
+                <div className="mt-2"><LoadingBlock label="Loading available times" rows={2} /></div>
               ) : slots.length === 0 ? (
-                <p className="text-sm text-zinc-500">No available times for this day.</p>
+                <p className="text-sm text-zinc-500">No open times on this day. Try another date.</p>
               ) : (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {slots.map((slot) => (

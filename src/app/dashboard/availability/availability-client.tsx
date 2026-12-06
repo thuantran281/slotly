@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { wallTimeToInstant } from "@/lib/day-range";
+import { EmptyState, ErrorState, LoadingBlock } from "@/components/feedback";
 
 type Rule = { id?: string; weekday: number; startTime: string; endTime: string };
 type TimeOff = { id: string; startsAt: string; endsAt: string; reason: string | null };
@@ -25,6 +26,7 @@ export function AvailabilityClient({ timeZone }: { timeZone: string }) {
   const [newRule, setNewRule] = useState<Rule>({ weekday: 1, startTime: "09:00", endTime: "16:00" });
   const [newOff, setNewOff] = useState({ startsAt: "", endsAt: "", reason: "" });
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   async function load() {
     const res = await fetch("/api/stylists");
@@ -38,7 +40,20 @@ export function AvailabilityClient({ timeZone }: { timeZone: string }) {
       setTimeOff(s.timeOff);
     }
   }
-  useEffect(() => { load().catch((e) => setError(e.message)); }, []); // eslint-disable-line
+
+  async function reload() {
+    setError(null);
+    setLoading(true);
+    try {
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { void reload(); }, []); // eslint-disable-line
 
   useEffect(() => {
     const s = stylists.find((x) => x.id === selected);
@@ -50,7 +65,7 @@ export function AvailabilityClient({ timeZone }: { timeZone: string }) {
     const res = await fetch(`/api/stylists/${selected}/availability`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rules }) });
     const data = await res.json();
     if (!res.ok) { setError(data.error || "Save failed"); return; }
-    await load();
+    await reload();
   }
 
   async function addTimeOff(e: React.FormEvent) {
@@ -69,7 +84,7 @@ export function AvailabilityClient({ timeZone }: { timeZone: string }) {
     const data = await res.json();
     if (!res.ok) { setError(data.error || "Add time off failed"); return; }
     setNewOff({ startsAt: "", endsAt: "", reason: "" });
-    await load();
+    await reload();
   }
 
   async function removeTimeOff(id: string) {
@@ -77,20 +92,39 @@ export function AvailabilityClient({ timeZone }: { timeZone: string }) {
     const res = await fetch(`/api/stylists/${selected}/time-off/${id}`, { method: "DELETE" });
     const data = await res.json();
     if (!res.ok) { setError(data.error || "Delete failed"); return; }
-    await load();
+    await reload();
   }
 
   return (
     <main className="min-h-screen bg-zinc-50 px-6 py-10 text-zinc-900">
       <div className="mx-auto max-w-5xl">
         <div className="flex items-center justify-between"><h1 className="text-3xl font-bold">Availability & time off</h1><Link href="/dashboard" className="text-sm text-rose-600 underline">Back to dashboard</Link></div>
-        {error && <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+        {error && <div className="mt-4"><ErrorState message={error} onRetry={() => void reload()} /></div>}
+        {loading ? (
+          <div className="mt-6 rounded-2xl bg-white p-4 ring-1 ring-zinc-200">
+            <LoadingBlock label="Loading availability" rows={5} />
+          </div>
+        ) : stylists.length === 0 ? (
+          <div className="mt-6">
+            <EmptyState
+              title="No stylists yet"
+              description="Add a stylist first, then set their weekly hours and time off here."
+            >
+              <Link href="/dashboard/stylists" className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50">
+                Manage stylists
+              </Link>
+            </EmptyState>
+          </div>
+        ) : (
         <div className="mt-6 rounded-2xl bg-white p-4 ring-1 ring-zinc-200">
           <label className="text-sm">Stylist <select className="ml-2 rounded border px-2 py-1" value={selected} onChange={(e) => setSelected(e.target.value)}>{stylists.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
 
           <h2 className="mt-6 font-semibold">Weekly rules</h2>
           <p className="mt-1 text-xs text-zinc-500">Wall-clock times in {timeZone}.</p>
           <div className="mt-2 space-y-2">
+            {rules.length === 0 && (
+              <p className="text-sm text-zinc-500">No weekly hours yet. Add a rule below.</p>
+            )}
             {rules.map((r, i) => (
               <div key={i} className="flex flex-wrap gap-2 items-center text-sm">
                 <select className="rounded border px-2 py-1" value={r.weekday} onChange={(e) => setRules(rules.map((x, idx) => idx === i ? { ...x, weekday: +e.target.value } : x))}>{weekdays.map((d, di) => <option key={d} value={di}>{d}</option>)}</select>
@@ -118,7 +152,9 @@ export function AvailabilityClient({ timeZone }: { timeZone: string }) {
             <button className="rounded bg-zinc-900 px-3 py-1 text-white">Add time off</button>
           </form>
           <div className="mt-3 space-y-2 text-sm">
-            {timeOff.map((t) => (
+            {timeOff.length === 0 ? (
+              <p className="text-sm text-zinc-500">No time off scheduled.</p>
+            ) : timeOff.map((t) => (
               <div key={t.id} className="flex items-center justify-between rounded border border-zinc-200 px-3 py-2">
                 <div>{formatDateTime(t.startsAt, timeZone)} - {formatDateTime(t.endsAt, timeZone)} {t.reason ? `(${t.reason})` : ""}</div>
                 <button onClick={() => void removeTimeOff(t.id)} className="text-red-600">Delete</button>
@@ -126,6 +162,7 @@ export function AvailabilityClient({ timeZone }: { timeZone: string }) {
             ))}
           </div>
         </div>
+        )}
       </div>
     </main>
   );
