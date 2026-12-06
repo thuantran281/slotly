@@ -1,16 +1,12 @@
 import { NextResponse } from "next/server";
-import { AuthError } from "@/lib/auth";
-import { createService, listServices, OwnerCrudError } from "@/server/services";
+import { createService, listServices } from "@/server/services";
+import { apiErrorResponse } from "@/server/api-error";
 
 export async function GET() {
   try {
     return NextResponse.json({ services: await listServices() });
   } catch (error) {
-    if (error instanceof AuthError || error instanceof OwnerCrudError) {
-      return NextResponse.json({ error: error.message }, { status: error.status });
-    }
-    console.error("GET /api/services failed", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return apiErrorResponse(error, { source: "services:list", method: "GET", path: "/api/services" });
   }
 }
 
@@ -21,10 +17,6 @@ export async function POST(request: Request) {
     const service = await createService(body);
     return NextResponse.json({ service }, { status: 201 });
   } catch (error) {
-    if (error instanceof AuthError || error instanceof OwnerCrudError) {
-      return NextResponse.json({ error: error.message }, { status: error.status });
-    }
-    console.error("POST /api/services failed", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return apiErrorResponse(error, { source: "services:create", method: "POST", path: "/api/services" });
   }
 }

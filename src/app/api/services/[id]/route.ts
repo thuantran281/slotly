@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { AuthError } from "@/lib/auth";
-import { OwnerCrudError, updateService } from "@/server/services";
+import { updateService } from "@/server/services";
+import { apiErrorResponse } from "@/server/api-error";
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -10,10 +10,6 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const service = await updateService(id, body);
     return NextResponse.json({ service });
   } catch (error) {
-    if (error instanceof AuthError || error instanceof OwnerCrudError) {
-      return NextResponse.json({ error: error.message }, { status: error.status });
-    }
-    console.error("PATCH /api/services/[id] failed", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return apiErrorResponse(error, { source: "services:update", method: "PATCH", path: "/api/services/[id]" });
   }
 }

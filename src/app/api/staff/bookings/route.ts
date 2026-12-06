@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
-import { AuthError, requireSession } from "@/lib/auth";
-import { listStaffBookings, StaffBookingError } from "@/server/staff-bookings";
+import { requireSession } from "@/lib/auth";
+import { listStaffBookings } from "@/server/staff-bookings";
+import { apiErrorResponse } from "@/server/api-error";
+
+const ALLOWED_STATUSES = ["PENDING", "CONFIRMED", "CANCELLED", "COMPLETED", "NO_SHOW"] as const;
 
 function parseDate(value: string | null) {
   if (!value) return undefined;
@@ -8,23 +11,25 @@ function parseDate(value: string | null) {
   return Number.isNaN(d.getTime()) ? undefined : d;
 }
 
+function parseStatus(value: string | null) {
+  if (!value) return undefined;
+  return (ALLOWED_STATUSES as readonly string[]).includes(value)
+    ? (value as (typeof ALLOWED_STATUSES)[number])
+    : undefined;
+}
+
 export async function GET(request: Request) {
   try {
     const session = await requireSession();
     const { searchParams } = new URL(request.url);
-    const status = searchParams.get("status") as any;
     const bookings = await listStaffBookings(session, {
       from: parseDate(searchParams.get("from")),
       to: parseDate(searchParams.get("to")),
       stylistId: searchParams.get("stylistId") || undefined,
-      status: ["PENDING", "CONFIRMED", "CANCELLED", "COMPLETED", "NO_SHOW"].includes(status) ? status : undefined,
+      status: parseStatus(searchParams.get("status")),
     });
     return NextResponse.json({ bookings });
   } catch (error) {
-    if (error instanceof AuthError || error instanceof StaffBookingError) {
-      return NextResponse.json({ error: error.message }, { status: error.status });
-    }
-    console.error("GET /api/staff/bookings failed", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return apiErrorResponse(error, { source: "staff-bookings:list", method: "GET", path: "/api/staff/bookings" });
   }
 }

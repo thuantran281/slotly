@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { AuthError } from "@/lib/auth";
-import { OwnerCrudError } from "@/server/services";
 import { createTimeOff } from "@/server/stylists";
+import { apiErrorResponse } from "@/server/api-error";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -10,8 +9,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     return NextResponse.json({ timeOff: await createTimeOff(id, body) }, { status: 201 });
   } catch (error) {
-    if (error instanceof AuthError || error instanceof OwnerCrudError) return NextResponse.json({ error: error.message }, { status: error.status });
-    console.error("POST /api/stylists/[id]/time-off failed", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return apiErrorResponse(error, { source: "stylists:time-off:create", method: "POST", path: "/api/stylists/[id]/time-off" });
   }
 }

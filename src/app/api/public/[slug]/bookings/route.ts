@@ -1,6 +1,7 @@
 import { createBookingSchema } from "@/lib/schemas";
 import { clientIp } from "@/lib/rate-limit";
-import { BookingError, createPublicBooking } from "@/server/bookings";
+import { createPublicBooking } from "@/server/bookings";
+import { apiErrorResponse } from "@/server/api-error";
 import {
   enforceRateLimit,
   firstBlocked,
@@ -54,11 +55,6 @@ export async function POST(
     const result = await createPublicBooking(slug, parsed.data);
     return Response.json(result, { status: 201 });
   } catch (error) {
-    if (error instanceof BookingError) {
-      return Response.json({ error: error.message }, { status: error.status });
-    }
-
-    console.error("POST /api/public/[slug]/bookings failed", error);
-    return Response.json({ error: "Internal server error" }, { status: 500 });
+    return apiErrorResponse(error, { source: "public-bookings:create", method: "POST", path: "/api/public/[slug]/bookings" });
   }
 }

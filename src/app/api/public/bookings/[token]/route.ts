@@ -1,4 +1,5 @@
-import { getBookingByToken, ManageBookingError } from "@/server/manage-booking";
+import { getBookingByToken } from "@/server/manage-booking";
+import { apiErrorResponse } from "@/server/api-error";
 
 export async function GET(
   _request: Request,
@@ -9,10 +10,6 @@ export async function GET(
     const result = await getBookingByToken(token);
     return Response.json(result);
   } catch (error) {
-    if (error instanceof ManageBookingError) {
-      return Response.json({ error: error.message }, { status: error.status });
-    }
-    console.error("GET /api/public/bookings/[token] failed", error);
-    return Response.json({ error: "Internal server error" }, { status: 500 });
+    return apiErrorResponse(error, { source: "public-bookings:token", method: "GET", path: "/api/public/bookings/[token]" });
   }
 }

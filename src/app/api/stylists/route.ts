@@ -1,15 +1,12 @@
 import { NextResponse } from "next/server";
-import { AuthError } from "@/lib/auth";
-import { OwnerCrudError } from "@/server/services";
 import { createStylist, listStylists } from "@/server/stylists";
+import { apiErrorResponse } from "@/server/api-error";
 
 export async function GET() {
   try {
     return NextResponse.json({ stylists: await listStylists() });
   } catch (error) {
-    if (error instanceof AuthError || error instanceof OwnerCrudError) return NextResponse.json({ error: error.message }, { status: error.status });
-    console.error("GET /api/stylists failed", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return apiErrorResponse(error, { source: "stylists:list", method: "GET", path: "/api/stylists" });
   }
 }
 
@@ -19,8 +16,6 @@ export async function POST(request: Request) {
   try {
     return NextResponse.json({ stylist: await createStylist(body) }, { status: 201 });
   } catch (error) {
-    if (error instanceof AuthError || error instanceof OwnerCrudError) return NextResponse.json({ error: error.message }, { status: error.status });
-    console.error("POST /api/stylists failed", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return apiErrorResponse(error, { source: "stylists:create", method: "POST", path: "/api/stylists" });
   }
 }

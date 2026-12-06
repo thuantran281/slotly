@@ -1,4 +1,5 @@
-import { cancelBookingByToken, ManageBookingError } from "@/server/manage-booking";
+import { cancelBookingByToken } from "@/server/manage-booking";
+import { apiErrorResponse } from "@/server/api-error";
 
 export async function POST(
   _request: Request,
@@ -9,10 +10,6 @@ export async function POST(
     const result = await cancelBookingByToken(token);
     return Response.json(result);
   } catch (error) {
-    if (error instanceof ManageBookingError) {
-      return Response.json({ error: error.message }, { status: error.status });
-    }
-    console.error("POST /api/public/bookings/[token]/cancel failed", error);
-    return Response.json({ error: "Internal server error" }, { status: 500 });
+    return apiErrorResponse(error, { source: "public-bookings:cancel", method: "POST", path: "/api/public/bookings/[token]/cancel" });
   }
 }
