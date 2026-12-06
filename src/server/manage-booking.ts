@@ -3,6 +3,11 @@ import { prisma } from "@/lib/db";
 import { canModifyBooking, canTransition } from "@/lib/booking-rules";
 import { getAvailableSlots } from "@/lib/slots";
 import { businessZone } from "@/lib/timezone";
+import {
+  sendBookingCancellation,
+  sendBookingReschedule,
+} from "@/server/email";
+import { reportError } from "@/server/report-error";
 import { DateTime } from "luxon";
 
 export class ManageBookingError extends Error {
@@ -84,6 +89,19 @@ async function findByToken(token: string) {
   return booking;
 }
 
+function emailDetails(booking: BookingRecord) {
+  return {
+    bookingId: booking.id,
+    to: booking.customer.email,
+    customerName: booking.customer.name,
+    businessName: booking.business.name,
+    serviceName: booking.service.name,
+    stylistName: booking.stylist.name,
+    startsAt: booking.startsAt,
+    timezone: booking.business.timezone,
+  };
+}
+
 export async function getBookingByToken(token: string, now = new Date()): Promise<PublicBookingView> {
   const booking = await findByToken(token);
   return toView(booking, now);
@@ -103,6 +121,22 @@ export async function cancelBookingByToken(token: string, now = new Date()): Pro
     data: { status: "CANCELLED", cancelledAt: now },
     select: bookingSelect,
   });
+
+  try {
+    await sendBookingCancellation({
+      ...emailDetails(updated),
+      rebookPath: `/book/${updated.business.slug}`,
+    });
+  } catch (error) {
+    // The cancellation stands even if email fails. Report only the booking id:
+    // never the customer's address or manage token.
+    void reportError({
+      source: "booking:cancellation-email",
+      error,
+      detail: `booking ${updated.id}`,
+    });
+  }
+
   return toView(updated, now);
 }
 
@@ -126,9 +160,6 @@ export async function rescheduleBookingByToken(
   if (Number.isNaN(newStartsAt.getTime())) throw new ManageBookingError(400, "Invalid startsAt");
 
   const existing = await findByToken(token);
-  if (!canTransition(existing.status, "CONFIRMED") && existing.status !== "CONFIRMED") {
-    // allow CONFIRMED->CONFIRMED for reschedule? our transition table doesn't include it; treat active confirmed as modifiable
-  }
   if (!canModifyBooking({ status: existing.status, startsAt: existing.startsAt, now })) {
     throw new ManageBookingError(409, "Booking can no longer be changed");
   }
@@ -184,8 +215,9 @@ export async function rescheduleBookingByToken(
   const slot = slots.find((s) => sameInstant(s.startsAt, newStartsAt));
   if (!slot) throw new ManageBookingError(409, "Slot no longer available");
 
+  let updated: BookingRecord;
   try {
-    const updated = await prisma.booking.update({
+    updated = await prisma.booking.update({
       where: { id: existing.id },
       data: {
         startsAt: slot.startsAt,
@@ -194,9 +226,24 @@ export async function rescheduleBookingByToken(
       },
       select: bookingSelect,
     });
-    return toView(updated, now);
   } catch (error) {
     if (isNoOverlapError(error)) throw new ManageBookingError(409, "Slot no longer available");
     throw error;
   }
+
+  try {
+    await sendBookingReschedule({
+      ...emailDetails(updated),
+      managePath: `/b/${updated.cancelToken}`,
+      previousStartsAt: existing.startsAt,
+    });
+  } catch (error) {
+    void reportError({
+      source: "booking:reschedule-email",
+      error,
+      detail: `booking ${updated.id}`,
+    });
+  }
+
+  return toView(updated, now);
 }

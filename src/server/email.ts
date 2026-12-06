@@ -19,6 +19,21 @@ export type BookingConfirmationInput = BookingEmailBase & {
   managePath: string;
 };
 
+export type BookingCancellationInput = BookingEmailBase & {
+  bookingId: string;
+  to: string;
+  customerName: string;
+  rebookPath: string;
+};
+
+export type BookingRescheduleInput = BookingEmailBase & {
+  bookingId: string;
+  to: string;
+  customerName: string;
+  managePath: string;
+  previousStartsAt: Date;
+};
+
 export type StaffBookingNotificationInput = BookingEmailBase & {
   bookingId: string;
   to: string[];
@@ -39,8 +54,8 @@ function siteOrigin(): string {
   return "http://localhost:3000";
 }
 
-function absoluteManageUrl(managePath: string): string {
-  return new URL(managePath, `${siteOrigin()}/`).toString();
+function absoluteUrl(path: string): string {
+  return new URL(path, `${siteOrigin()}/`).toString();
 }
 
 function formatStartsAt(startsAt: Date, timezone: string): string {
@@ -71,19 +86,30 @@ function reportMissingConfig(detail: string): void {
   });
 }
 
-export async function sendBookingConfirmation(
-  input: BookingConfirmationInput,
-): Promise<void> {
+type OutgoingEmail = {
+  kind: string;
+  bookingId: string;
+  to: string | string[];
+  subject: string;
+  text: string;
+  dev?: Record<string, unknown>;
+};
+
+/**
+ * Sends one message through Resend, or logs it in development when email is
+ * not configured. Throws when Resend rejects the message so callers can decide
+ * whether the surrounding action should survive; bookings always do.
+ */
+async function deliverEmail(email: OutgoingEmail): Promise<void> {
   const config = emailConfig();
-  const manageUrl = absoluteManageUrl(input.managePath);
 
   if (!config) {
-    reportMissingConfig(`booking ${input.bookingId}`);
+    reportMissingConfig(`booking ${email.bookingId}`);
     if (process.env.NODE_ENV !== "production") {
-      console.log("[email] dev booking confirmation", {
-        bookingId: input.bookingId,
-        to: input.to,
-        manageUrl,
+      console.log(`[email] dev ${email.kind}`, {
+        bookingId: email.bookingId,
+        to: email.to,
+        ...email.dev,
       });
     }
     return;
@@ -92,6 +118,24 @@ export async function sendBookingConfirmation(
   const resend = new Resend(config.apiKey);
   const { error } = await resend.emails.send({
     from: `Slotly <${config.from}>`,
+    to: email.to,
+    subject: email.subject,
+    text: email.text,
+  });
+
+  if (error) {
+    throw new Error(`Resend rejected ${email.kind}: ${error.message}`);
+  }
+}
+
+export async function sendBookingConfirmation(
+  input: BookingConfirmationInput,
+): Promise<void> {
+  const manageUrl = absoluteUrl(input.managePath);
+
+  await deliverEmail({
+    kind: "booking confirmation",
+    bookingId: input.bookingId,
     to: input.to,
     subject: `Your booking at ${input.businessName}`,
     text: [
@@ -108,11 +152,88 @@ export async function sendBookingConfirmation(
       "",
       "Treat this link like a password. Anyone with it can manage this booking.",
     ].join("\n"),
+    dev: { manageUrl },
   });
+}
 
-  if (error) {
-    throw new Error(`Resend rejected booking confirmation: ${error.message}`);
-  }
+export function buildBookingCancellation(
+  input: BookingCancellationInput,
+  rebookUrl: string,
+): { subject: string; text: string } {
+  return {
+    subject: `Your booking at ${input.businessName} was cancelled`,
+    text: [
+      `Hi ${input.customerName},`,
+      "",
+      `Your booking at ${input.businessName} has been cancelled.`,
+      "",
+      `Service: ${input.serviceName}`,
+      `Stylist: ${input.stylistName}`,
+      `Was: ${formatStartsAt(input.startsAt, input.timezone)}`,
+      "",
+      "Want to book again?",
+      rebookUrl,
+    ].join("\n"),
+  };
+}
+
+export async function sendBookingCancellation(
+  input: BookingCancellationInput,
+): Promise<void> {
+  const rebookUrl = absoluteUrl(input.rebookPath);
+  const { subject, text } = buildBookingCancellation(input, rebookUrl);
+
+  await deliverEmail({
+    kind: "booking cancellation",
+    bookingId: input.bookingId,
+    to: input.to,
+    subject,
+    text,
+    dev: { rebookUrl },
+  });
+}
+
+export function buildBookingReschedule(
+  input: BookingRescheduleInput,
+  manageUrl: string,
+): { subject: string; text: string } {
+  return {
+    subject: `Your booking at ${input.businessName} has moved`,
+    text: [
+      `Hi ${input.customerName},`,
+      "",
+      `Your booking at ${input.businessName} has been moved.`,
+      "",
+      `Service: ${input.serviceName}`,
+      `Stylist: ${input.stylistName}`,
+      `Was: ${formatStartsAt(input.previousStartsAt, input.timezone)}`,
+      `Now: ${formatStartsAt(input.startsAt, input.timezone)}`,
+      "",
+      "Manage or cancel your booking here:",
+      manageUrl,
+      "",
+      "Treat this link like a password. Anyone with it can manage this booking.",
+    ].join("\n"),
+  };
+}
+
+export async function sendBookingReschedule(
+  input: BookingRescheduleInput,
+): Promise<void> {
+  const manageUrl = absoluteUrl(input.managePath);
+  const { subject, text } = buildBookingReschedule(input, manageUrl);
+
+  await deliverEmail({
+    kind: "booking reschedule",
+    bookingId: input.bookingId,
+    to: input.to,
+    subject,
+    text,
+    dev: {
+      manageUrl,
+      previousStartsAt: input.previousStartsAt.toISOString(),
+    },
+  });
 }
 
 /**
@@ -150,31 +271,15 @@ export async function sendStaffBookingNotification(
 ): Promise<void> {
   if (input.to.length === 0) return;
 
-  const dashboardUrl = new URL(input.dashboardPath, `${siteOrigin()}/`).toString();
-  const config = emailConfig();
-
-  if (!config) {
-    reportMissingConfig(`booking ${input.bookingId}`);
-    if (process.env.NODE_ENV !== "production") {
-      console.log("[email] dev staff notification", {
-        bookingId: input.bookingId,
-        to: input.to,
-        dashboardUrl,
-      });
-    }
-    return;
-  }
-
+  const dashboardUrl = absoluteUrl(input.dashboardPath);
   const { subject, text } = buildStaffNotification(input, dashboardUrl);
-  const resend = new Resend(config.apiKey);
-  const { error } = await resend.emails.send({
-    from: `Slotly <${config.from}>`,
+
+  await deliverEmail({
+    kind: "staff notification",
+    bookingId: input.bookingId,
     to: input.to,
     subject,
     text,
+    dev: { dashboardUrl },
   });
-
-  if (error) {
-    throw new Error(`Resend rejected staff notification: ${error.message}`);
-  }
 }

@@ -110,6 +110,7 @@ Add one row per week (or per meaningful session).
 | 2026-12-02 | Database-backed health check: `/api/health` runs a bounded `SELECT 1`, returns 503 with `database: down`, reports failures at most once per 5 minutes per instance, and sends `Cache-Control: no-store` | Unreachable hosts are bounded by the driver's ~5s connect timeout; Playwright E2E still pending |
 | 2026-12-02 | Playwright E2E: guarded prepare script resets/migrates/seeds a disposable database, managed `next dev` server, and 4 journeys covering auth, booking/cancel, and reschedule | Requires Chromium and `E2E_DATABASE_URL`; suite is serial and dev-server based |
 | 2026-12-02 | New-booking staff email: the owner and assigned stylist get the customer's contact details and notes alongside the customer confirmation; both sends run in parallel and stay best-effort | Notification recipients are `OWNER` users plus the stylist's linked user; there is no per-user opt-out |
+| 2026-12-02 | Customer change emails: cancelling sends a receipt with a rebook link, rescheduling sends the old and new times with the manage link; both reuse the best-effort delivery helper | Staff are not emailed about changes yet; the dashboard is the source of truth for updates |
 | | | |
 | | | |
 | | | |

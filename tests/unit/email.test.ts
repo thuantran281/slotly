@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildBookingCancellation,
+  buildBookingReschedule,
   buildStaffNotification,
+  type BookingCancellationInput,
+  type BookingRescheduleInput,
   type StaffBookingNotificationInput,
 } from "@/server/email";
 
@@ -45,5 +49,57 @@ describe("buildStaffNotification", () => {
 
     expect(text).not.toContain("Phone:");
     expect(text).not.toContain("Notes:");
+  });
+});
+
+const changeBase = {
+  bookingId: "booking-1",
+  to: "demo@example.com",
+  customerName: "Demo Customer",
+  businessName: "Fade & Co.",
+  serviceName: "Haircut",
+  stylistName: "Maya",
+  startsAt: new Date("2026-12-04T17:00:00.000Z"),
+  timezone: "America/New_York",
+};
+
+const cancellation: BookingCancellationInput = {
+  ...changeBase,
+  rebookPath: "/book/fade-and-co",
+};
+
+const reschedule: BookingRescheduleInput = {
+  ...changeBase,
+  managePath: "/b/token-1",
+  previousStartsAt: new Date("2026-12-04T15:00:00.000Z"),
+};
+
+describe("buildBookingCancellation", () => {
+  it("confirms the cancellation and links back to the booking page", () => {
+    const { subject, text } = buildBookingCancellation(
+      cancellation,
+      "https://slotly.test/book/fade-and-co",
+    );
+
+    expect(subject).toBe("Your booking at Fade & Co. was cancelled");
+    expect(text).toContain("has been cancelled.");
+    expect(text).toContain("Was: Friday, December 4, 2026 at 12:00 PM");
+    expect(text).toContain("https://slotly.test/book/fade-and-co");
+    expect(text).not.toContain("Manage or cancel");
+  });
+});
+
+describe("buildBookingReschedule", () => {
+  it("shows the old and new times and keeps the manage link", () => {
+    const { subject, text } = buildBookingReschedule(
+      reschedule,
+      "https://slotly.test/b/token-1",
+    );
+
+    expect(subject).toBe("Your booking at Fade & Co. has moved");
+    expect(text).toContain("has been moved.");
+    expect(text).toContain("Was: Friday, December 4, 2026 at 10:00 AM");
+    expect(text).toContain("Now: Friday, December 4, 2026 at 12:00 PM");
+    expect(text).toContain("https://slotly.test/b/token-1");
   });
 });
