@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   buildBookingCancellation,
   buildBookingReschedule,
+  buildStaffCancellation,
   buildStaffNotification,
+  buildStaffReschedule,
   type BookingCancellationInput,
   type BookingRescheduleInput,
+  type StaffBookingCancellationInput,
   type StaffBookingNotificationInput,
+  type StaffBookingRescheduleInput,
 } from "@/server/email";
 
 const base: StaffBookingNotificationInput = {
@@ -101,5 +105,46 @@ describe("buildBookingReschedule", () => {
     expect(text).toContain("Was: Friday, December 4, 2026 at 10:00 AM");
     expect(text).toContain("Now: Friday, December 4, 2026 at 12:00 PM");
     expect(text).toContain("https://slotly.test/b/token-1");
+  });
+});
+
+const staffCancellation: StaffBookingCancellationInput = base;
+
+const staffReschedule: StaffBookingRescheduleInput = {
+  ...base,
+  startsAt: new Date("2026-12-04T17:00:00.000Z"),
+  previousStartsAt: new Date("2026-12-04T15:00:00.000Z"),
+};
+
+describe("buildStaffCancellation", () => {
+  it("names the customer and shows the cancelled time and contact details", () => {
+    const { subject, text } = buildStaffCancellation(
+      staffCancellation,
+      "https://slotly.test/dashboard",
+    );
+
+    expect(subject).toBe("Booking cancelled: Demo Customer - Haircut");
+    expect(text).toContain("was cancelled.");
+    expect(text).toContain("Was: Friday, December 4, 2026 at 10:00 AM");
+    expect(text).toContain("Email: demo@example.com");
+    expect(text).toContain("Notes: Please use fragrance-free products.");
+    expect(text).toContain("https://slotly.test/dashboard");
+    expect(text).not.toContain("/b/");
+  });
+});
+
+describe("buildStaffReschedule", () => {
+  it("shows the old and new times to the staff", () => {
+    const { subject, text } = buildStaffReschedule(
+      staffReschedule,
+      "https://slotly.test/dashboard",
+    );
+
+    expect(subject).toBe("Booking moved: Demo Customer - Haircut");
+    expect(text).toContain("was rescheduled.");
+    expect(text).toContain("Was: Friday, December 4, 2026 at 10:00 AM");
+    expect(text).toContain("Now: Friday, December 4, 2026 at 12:00 PM");
+    expect(text).toContain("https://slotly.test/dashboard");
+    expect(text).not.toContain("/b/");
   });
 });

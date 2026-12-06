@@ -44,6 +44,14 @@ export type StaffBookingNotificationInput = BookingEmailBase & {
   dashboardPath: string;
 };
 
+type StaffBookingChangeBase = StaffBookingNotificationInput;
+
+export type StaffBookingCancellationInput = StaffBookingChangeBase;
+
+export type StaffBookingRescheduleInput = StaffBookingChangeBase & {
+  previousStartsAt: Date;
+};
+
 function siteOrigin(): string {
   const configured = process.env.SITE_URL;
   if (configured) return configured.replace(/\/+$/, "");
@@ -236,6 +244,25 @@ export async function sendBookingReschedule(
   });
 }
 
+type CustomerContact = {
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string | null;
+  notes: string | null;
+};
+
+function customerLines(input: CustomerContact): string[] {
+  const lines = [
+    `Customer: ${input.customerName}`,
+    `Email: ${input.customerEmail}`,
+  ];
+
+  if (input.customerPhone) lines.push(`Phone: ${input.customerPhone}`);
+  if (input.notes) lines.push("", `Notes: ${input.notes}`);
+
+  return lines;
+}
+
 /**
  * Builds the staff notification. Exported so the content can be tested without
  * sending mail; it never contains the customer's manage token.
@@ -251,14 +278,11 @@ export function buildStaffNotification(
     `Stylist: ${input.stylistName}`,
     `When: ${formatStartsAt(input.startsAt, input.timezone)}`,
     "",
-    `Customer: ${input.customerName}`,
-    `Email: ${input.customerEmail}`,
+    ...customerLines(input),
+    "",
+    "Open the dashboard:",
+    dashboardUrl,
   ];
-
-  if (input.customerPhone) lines.push(`Phone: ${input.customerPhone}`);
-  if (input.notes) lines.push("", `Notes: ${input.notes}`);
-
-  lines.push("", "Open the dashboard:", dashboardUrl);
 
   return {
     subject: `New booking: ${input.customerName} - ${input.serviceName}`,
@@ -282,4 +306,83 @@ export async function sendStaffBookingNotification(
     text,
     dev: { dashboardUrl },
   });
+}
+
+export function buildStaffCancellation(
+  input: StaffBookingCancellationInput,
+  dashboardUrl: string,
+): { subject: string; text: string } {
+  return {
+    subject: `Booking cancelled: ${input.customerName} - ${input.serviceName}`,
+    text: [
+      `A booking at ${input.businessName} was cancelled.`,
+      "",
+      `Service: ${input.serviceName}`,
+      `Stylist: ${input.stylistName}`,
+      `Was: ${formatStartsAt(input.startsAt, input.timezone)}`,
+      "",
+      ...customerLines(input),
+      "",
+      "Open the dashboard:",
+      dashboardUrl,
+    ].join("\n"),
+  };
+}
+
+export function buildStaffReschedule(
+  input: StaffBookingRescheduleInput,
+  dashboardUrl: string,
+): { subject: string; text: string } {
+  return {
+    subject: `Booking moved: ${input.customerName} - ${input.serviceName}`,
+    text: [
+      `A booking at ${input.businessName} was rescheduled.`,
+      "",
+      `Service: ${input.serviceName}`,
+      `Stylist: ${input.stylistName}`,
+      `Was: ${formatStartsAt(input.previousStartsAt, input.timezone)}`,
+      `Now: ${formatStartsAt(input.startsAt, input.timezone)}`,
+      "",
+      ...customerLines(input),
+      "",
+      "Open the dashboard:",
+      dashboardUrl,
+    ].join("\n"),
+  };
+}
+
+async function sendStaffChange(
+  kind: string,
+  input: StaffBookingChangeBase,
+  build: (dashboardUrl: string) => { subject: string; text: string },
+): Promise<void> {
+  if (input.to.length === 0) return;
+
+  const dashboardUrl = absoluteUrl(input.dashboardPath);
+  const { subject, text } = build(dashboardUrl);
+
+  await deliverEmail({
+    kind,
+    bookingId: input.bookingId,
+    to: input.to,
+    subject,
+    text,
+    dev: { dashboardUrl },
+  });
+}
+
+export async function sendStaffBookingCancellation(
+  input: StaffBookingCancellationInput,
+): Promise<void> {
+  await sendStaffChange("staff cancellation", input, (dashboardUrl) =>
+    buildStaffCancellation(input, dashboardUrl),
+  );
+}
+
+export async function sendStaffBookingReschedule(
+  input: StaffBookingRescheduleInput,
+): Promise<void> {
+  await sendStaffChange("staff reschedule", input, (dashboardUrl) =>
+    buildStaffReschedule(input, dashboardUrl),
+  );
 }

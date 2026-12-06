@@ -8,7 +8,8 @@ import {
   sendBookingConfirmation,
   sendStaffBookingNotification,
 } from "@/server/email";
-import { reportError } from "@/server/report-error";
+import { runBestEffortEmails } from "@/server/email-jobs";
+import { staffRecipientEmails } from "@/server/staff-recipients";
 import { DateTime } from "luxon";
 
 export class BookingError extends Error {
@@ -214,12 +215,10 @@ export async function createPublicBooking(
 
   // The owner and the assigned stylist both get a heads-up. Dedupe so an owner
   // who also styles does not receive the same message twice.
-  const staffRecipients = [
-    ...new Set([
-      ...business.users.map((user) => user.email),
-      ...(stylist.user ? [stylist.user.email] : []),
-    ]),
-  ];
+  const staffRecipients = staffRecipientEmails([
+    ...business.users.map((user) => user.email),
+    stylist.user?.email,
+  ]);
 
   const emailJobs: Array<{ source: string; run: () => Promise<void> }> = [
     {
@@ -259,16 +258,7 @@ export async function createPublicBooking(
 
   // Bookings stand even if email fails, but failures are visible in
   // monitoring. Only the booking id is sent: never an address or token.
-  const results = await Promise.allSettled(emailJobs.map((job) => job.run()));
-  results.forEach((result, index) => {
-    if (result.status === "rejected") {
-      void reportError({
-        source: emailJobs[index].source,
-        error: result.reason,
-        detail: `booking ${booking.id}`,
-      });
-    }
-  });
+  await runBestEffortEmails(emailJobs, booking.id);
 
   return {
     booking: {

@@ -77,7 +77,7 @@ SITE_URL=https://slotly-theta-seven.vercel.app
 
 `SITE_URL` is server-only; do not add a `NEXT_PUBLIC_` prefix because this value is only needed for emailed links.
 
-Each new booking emails the customer a confirmation with the manage link and emails the business owner plus the assigned stylist (deduped) a summary with the customer's contact details and notes. Cancelling emails the customer a cancellation receipt and links back to the public booking page; rescheduling emails the new time and keeps the manage link. All sends are best-effort: the booking is saved even if Resend rejects a message.
+Each new booking emails the customer a confirmation with the manage link and emails the business owner plus the assigned stylist (deduped) a summary with the customer's contact details and notes. Cancelling emails the customer a cancellation receipt and links back to the public booking page; rescheduling emails the new time and keeps the manage link. The owner and assigned stylist also receive a short notice whenever a customer cancels or reschedules. All sends are best-effort: the booking is saved even if Resend rejects a message.
 
 If email is not configured, local development logs both messages instead. Production logs an error and still creates the booking so a provider outage cannot block the booking flow.
 

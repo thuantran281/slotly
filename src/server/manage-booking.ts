@@ -6,8 +6,11 @@ import { businessZone } from "@/lib/timezone";
 import {
   sendBookingCancellation,
   sendBookingReschedule,
+  sendStaffBookingCancellation,
+  sendStaffBookingReschedule,
 } from "@/server/email";
-import { reportError } from "@/server/report-error";
+import { runBestEffortEmails } from "@/server/email-jobs";
+import { staffRecipientEmails } from "@/server/staff-recipients";
 import { DateTime } from "luxon";
 
 export class ManageBookingError extends Error {
@@ -27,10 +30,26 @@ const bookingSelect = {
   cancelToken: true,
   notes: true,
   cancelledAt: true,
-  customer: { select: { name: true, email: true } },
+  customer: {
+    select: { name: true, email: true, phone: true },
+  },
   service: { select: { id: true, name: true, durationMin: true, bufferAfterMin: true, priceCents: true } },
-  stylist: { select: { id: true, name: true, color: true } },
-  business: { select: { slug: true, timezone: true, name: true } },
+  stylist: {
+    select: {
+      id: true,
+      name: true,
+      color: true,
+      user: { select: { email: true } },
+    },
+  },
+  business: {
+    select: {
+      slug: true,
+      timezone: true,
+      name: true,
+      users: { where: { role: "OWNER" }, select: { email: true } },
+    },
+  },
 } as const;
 
 type BookingRecord = Prisma.BookingGetPayload<{ select: typeof bookingSelect }>;
@@ -68,15 +87,26 @@ function toView(booking: BookingRecord, now = new Date()): PublicBookingView {
       canModify: canModifyBooking({ status: booking.status, startsAt: booking.startsAt, now }),
       managePath: `/b/${booking.cancelToken}`,
     },
-    customer: booking.customer,
+    customer: {
+      name: booking.customer.name,
+      email: booking.customer.email,
+    },
     service: {
       id: booking.service.id,
       name: booking.service.name,
       durationMin: booking.service.durationMin,
       priceCents: booking.service.priceCents,
     },
-    stylist: booking.stylist,
-    business: booking.business,
+    stylist: {
+      id: booking.stylist.id,
+      name: booking.stylist.name,
+      color: booking.stylist.color,
+    },
+    business: {
+      slug: booking.business.slug,
+      timezone: booking.business.timezone,
+      name: booking.business.name,
+    },
   };
 }
 
@@ -102,6 +132,26 @@ function emailDetails(booking: BookingRecord) {
   };
 }
 
+function staffEmailDetails(booking: BookingRecord) {
+  return {
+    bookingId: booking.id,
+    to: staffRecipientEmails([
+      ...booking.business.users.map((user) => user.email),
+      booking.stylist.user?.email,
+    ]),
+    customerName: booking.customer.name,
+    customerEmail: booking.customer.email,
+    customerPhone: booking.customer.phone,
+    notes: booking.notes,
+    businessName: booking.business.name,
+    serviceName: booking.service.name,
+    stylistName: booking.stylist.name,
+    startsAt: booking.startsAt,
+    timezone: booking.business.timezone,
+    dashboardPath: "/dashboard",
+  };
+}
+
 export async function getBookingByToken(token: string, now = new Date()): Promise<PublicBookingView> {
   const booking = await findByToken(token);
   return toView(booking, now);
@@ -122,20 +172,25 @@ export async function cancelBookingByToken(token: string, now = new Date()): Pro
     select: bookingSelect,
   });
 
-  try {
-    await sendBookingCancellation({
-      ...emailDetails(updated),
-      rebookPath: `/book/${updated.business.slug}`,
-    });
-  } catch (error) {
-    // The cancellation stands even if email fails. Report only the booking id:
-    // never the customer's address or manage token.
-    void reportError({
-      source: "booking:cancellation-email",
-      error,
-      detail: `booking ${updated.id}`,
-    });
-  }
+  // The cancellation stands even if email fails. Both the customer and staff
+  // are notified in parallel; failures are reported with only the booking id.
+  await runBestEffortEmails(
+    [
+      {
+        source: "booking:cancellation-email",
+        run: () =>
+          sendBookingCancellation({
+            ...emailDetails(updated),
+            rebookPath: `/book/${updated.business.slug}`,
+          }),
+      },
+      {
+        source: "booking:staff-cancellation-email",
+        run: () => sendStaffBookingCancellation(staffEmailDetails(updated)),
+      },
+    ],
+    updated.id,
+  );
 
   return toView(updated, now);
 }
@@ -231,19 +286,30 @@ export async function rescheduleBookingByToken(
     throw error;
   }
 
-  try {
-    await sendBookingReschedule({
-      ...emailDetails(updated),
-      managePath: `/b/${updated.cancelToken}`,
-      previousStartsAt: existing.startsAt,
-    });
-  } catch (error) {
-    void reportError({
-      source: "booking:reschedule-email",
-      error,
-      detail: `booking ${updated.id}`,
-    });
-  }
+  // The reschedule stands even if email fails. Both the customer and staff are
+  // notified in parallel; failures are reported with only the booking id.
+  await runBestEffortEmails(
+    [
+      {
+        source: "booking:reschedule-email",
+        run: () =>
+          sendBookingReschedule({
+            ...emailDetails(updated),
+            managePath: `/b/${updated.cancelToken}`,
+            previousStartsAt: existing.startsAt,
+          }),
+      },
+      {
+        source: "booking:staff-reschedule-email",
+        run: () =>
+          sendStaffBookingReschedule({
+            ...staffEmailDetails(updated),
+            previousStartsAt: existing.startsAt,
+          }),
+      },
+    ],
+    updated.id,
+  );
 
   return toView(updated, now);
 }
