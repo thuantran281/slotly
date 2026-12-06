@@ -222,7 +222,16 @@ export function DashboardClient({
                 ) : bookings.map((b) => (
                   <tr key={b.id} className="border-t border-zinc-100 align-top">
                     <td className="px-4 py-3">{fmt(b.startsAt, timeZone)}</td>
-                    <td className="px-4 py-3"><div className="font-medium">{b.customer.name}</div><div className="text-zinc-500">{b.customer.email}</div></td>
+                    <td className="px-4 py-3">
+                      <div className="font-medium">{b.customer.name}</div>
+                      <div className="text-zinc-500">{b.customer.email}</div>
+                      {b.notes && (
+                        <div className="mt-2 max-w-xs whitespace-pre-line break-words rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900 ring-1 ring-amber-200">
+                          <span className="font-semibold">Note: </span>
+                          {b.notes}
+                        </div>
+                      )}
+                    </td>
                     <td className="px-4 py-3">{b.service.name}</td>
                     <td className="px-4 py-3"><span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: b.stylist.color }} />{b.stylist.name}</span></td>
                     <td className="px-4 py-3">{b.status}</td>
@@ -269,6 +278,14 @@ export function DashboardClient({
                             </div>
                             <div className="mt-1 font-medium text-zinc-900">{b.customer.name}</div>
                             <div className="text-zinc-600">{b.service.name}</div>
+                            {b.notes && (
+                              <p
+                                className="mt-1 line-clamp-3 whitespace-pre-line break-words rounded bg-amber-50 px-1.5 py-1 text-[11px] text-amber-900 ring-1 ring-amber-200"
+                                title={b.notes}
+                              >
+                                {b.notes}
+                              </p>
+                            )}
                             <div className="mt-1 inline-flex items-center gap-1 text-zinc-600">
                               <span className="h-2 w-2 rounded-full" style={{ backgroundColor: b.stylist.color }} />
                               {b.stylist.name}

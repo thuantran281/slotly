@@ -127,6 +127,7 @@ async function main() {
       blockedUntil: new Date(endsAt.getTime() + haircut.bufferAfterMin * 60_000),
       status: BookingStatus.CONFIRMED,
       cancelToken: randomUUID(),
+      notes: "Prefers a scissor cut and fragrance-free products.",
     },
   });
 

@@ -112,6 +112,7 @@ Add one row per week (or per meaningful session).
 | 2026-12-02 | New-booking staff email: the owner and assigned stylist get the customer's contact details and notes alongside the customer confirmation; both sends run in parallel and stay best-effort | Notification recipients are `OWNER` users plus the stylist's linked user; there is no per-user opt-out |
 | 2026-12-02 | Customer change emails: cancelling sends a receipt with a rebook link, rescheduling sends the old and new times with the manage link; both reuse the best-effort delivery helper | Staff are not emailed about changes yet; the dashboard is the source of truth for updates |
 | 2026-12-06 | Staff change emails: the owner and assigned stylist also get a notice when a customer cancels or reschedules; customer and staff sends run concurrently through one best-effort runner | Recipients are shared with the new-booking notice, so there is still no per-user opt-out |
+| 2026-12-06 | Customer notes in the dashboard: list and week views show the booking note, with newlines preserved, and the seeded booking carries a sample note | Notes are read-only here; staff cannot edit them from the dashboard |
 | | | |
 | | | |
 | | | |
