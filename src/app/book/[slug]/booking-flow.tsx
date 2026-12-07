@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { dayRangeInZone, resolveTimeZone, todayInZone } from "@/lib/day-range";
+import { getJson, toErrorMessage } from "@/lib/api-error";
 import { EmptyState, ErrorState, LoadingBlock } from "@/components/feedback";
 
 type Service = {
@@ -50,15 +51,6 @@ function formatTime(iso: string, tz: string) {
     timeStyle: "short",
     timeZone: tz,
   }).format(new Date(iso));
-}
-
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  const data = (await res.json()) as T & { error?: string };
-  if (!res.ok) {
-    throw new Error((data as { error?: string }).error || "Request failed");
-  }
-  return data;
 }
 
 export function BookingFlow({ slug }: { slug: string }) {
@@ -111,7 +103,7 @@ export function BookingFlow({ slug }: { slug: string }) {
       })
       .catch((e: unknown) => {
         if (!active) return;
-        setError(e instanceof Error ? e.message : "Failed to load services");
+        setError(toErrorMessage(e, "Failed to load services"));
       })
       .finally(() => {
         if (active) setLoadingServices(false);
@@ -142,7 +134,7 @@ export function BookingFlow({ slug }: { slug: string }) {
       })
       .catch((e: unknown) => {
         if (!active) return;
-        setError(e instanceof Error ? e.message : "Failed to load stylists");
+        setError(toErrorMessage(e, "Failed to load stylists"));
       })
       .finally(() => {
         if (active) setLoadingStylists(false);
@@ -178,7 +170,7 @@ export function BookingFlow({ slug }: { slug: string }) {
       })
       .catch((e: unknown) => {
         if (!active) return;
-        setError(e instanceof Error ? e.message : "Failed to load slots");
+        setError(toErrorMessage(e, "Failed to load slots"));
       })
       .finally(() => {
         if (active) setLoadingSlots(false);
@@ -193,28 +185,28 @@ export function BookingFlow({ slug }: { slug: string }) {
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch(`/api/public/${slug}/bookings`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          stylistId,
-          serviceId,
-          startsAt,
-          customer: {
-            name,
-            email,
-            phone: phone || undefined,
-          },
-          notes: notes || undefined,
-        }),
-      });
-      const data = (await res.json()) as BookingResult & { error?: string };
-      if (!res.ok) {
-        throw new Error(data.error || "Booking failed");
-      }
-      setResult(data as BookingResult);
+      const data = await getJson<BookingResult>(
+        `/api/public/${slug}/bookings`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            stylistId,
+            serviceId,
+            startsAt,
+            customer: {
+              name,
+              email,
+              phone: phone || undefined,
+            },
+            notes: notes || undefined,
+          }),
+        },
+        "Booking failed",
+      );
+      setResult(data);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Booking failed");
+      setError(toErrorMessage(e, "Booking failed"));
     } finally {
       setSubmitting(false);
     }

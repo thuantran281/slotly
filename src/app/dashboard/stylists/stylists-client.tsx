@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { EmptyState, ErrorState, LoadingBlock } from "@/components/feedback";
+import { getJson, toErrorMessage } from "@/lib/api-error";
 
 type Service = { id: string; name: string };
 type Stylist = { id: string; name: string; color: string; isActive: boolean; services: { service: Service }[] };
@@ -16,11 +17,12 @@ export function StylistsClient() {
   const [loading, setLoading] = useState(true);
 
   async function load() {
-    const [sRes, svRes] = await Promise.all([fetch("/api/stylists"), fetch("/api/services")]);
-    const sData = await sRes.json(); const svData = await svRes.json();
-    if (!sRes.ok) throw new Error(sData.error || "Failed stylists");
-    if (!svRes.ok) throw new Error(svData.error || "Failed services");
-    setStylists(sData.stylists); setServices(svData.services);
+    const [sData, svData] = await Promise.all([
+      getJson<{ stylists: Stylist[] }>("/api/stylists", undefined, "Failed stylists"),
+      getJson<{ services: Service[] }>("/api/services", undefined, "Failed services"),
+    ]);
+    setStylists(sData.stylists);
+    setServices(svData.services);
   }
 
   async function reload() {
@@ -29,7 +31,7 @@ export function StylistsClient() {
     try {
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load");
+      setError(toErrorMessage(e, "Failed to load"));
     } finally {
       setLoading(false);
     }
@@ -39,25 +41,27 @@ export function StylistsClient() {
 
   async function create(e: React.FormEvent) {
     e.preventDefault(); setError(null);
-    const res = await fetch("/api/stylists", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, color, isActive: true }) });
-    const data = await res.json();
-    if (!res.ok) { setError(data.error || "Create failed"); return; }
+    await getJson("/api/stylists", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, color, isActive: true }) }, "Create failed");
     setName(""); await reload();
   }
 
   async function saveStylist(s: Stylist) {
     setError(null);
-    const res = await fetch(`/api/stylists/${s.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: s.name, color: s.color, isActive: s.isActive }) });
-    const data = await res.json();
-    if (!res.ok) { setError(data.error || "Save failed"); return; }
+    try {
+      await getJson(`/api/stylists/${s.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: s.name, color: s.color, isActive: s.isActive }) }, "Save failed");
+    } catch (e) {
+      setError(toErrorMessage(e, "Save failed"));
+    }
   }
 
   async function saveServices(stylistId: string, serviceIds: string[]) {
     setError(null);
-    const res = await fetch(`/api/stylists/${stylistId}/services`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ serviceIds }) });
-    const data = await res.json();
-    if (!res.ok) { setError(data.error || "Assignment failed"); return; }
-    await reload();
+    try {
+      await getJson(`/api/stylists/${stylistId}/services`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ serviceIds }) }, "Assignment failed");
+      await reload();
+    } catch (e) {
+      setError(toErrorMessage(e, "Assignment failed"));
+    }
   }
 
   return (

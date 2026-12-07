@@ -11,11 +11,12 @@ import {
   todayInZone,
 } from "@/lib/day-range";
 import type { SessionUser } from "@/lib/auth";
+import { getJson, toErrorMessage } from "@/lib/api-error";
 import { EmptyState, ErrorState, LoadingBlock } from "@/components/feedback";
 
 type Booking = {
   id: string;
-  status: "PENDING" | "CONFIRMED" | "CANCELLED" | "COMPLETED" | "NO_SHOW";
+  status: "PENDING" | "CONFIRMED" | "IN_PROGRESS" | "CANCELLED" | "COMPLETED" | "NO_SHOW";
   startsAt: string;
   endsAt: string;
   notes: string | null;
@@ -43,6 +44,7 @@ function fmtTime(iso: string, timeZone: string) {
 const STATUS_STYLES: Record<Booking["status"], string> = {
   PENDING: "bg-amber-100 text-amber-800 ring-amber-200",
   CONFIRMED: "bg-emerald-100 text-emerald-800 ring-emerald-200",
+  IN_PROGRESS: "bg-purple-100 text-purple-800 ring-purple-200",
   CANCELLED: "bg-zinc-100 text-zinc-600 ring-zinc-200",
   COMPLETED: "bg-sky-100 text-sky-800 ring-sky-200",
   NO_SHOW: "bg-red-100 text-red-800 ring-red-200",
@@ -84,12 +86,12 @@ export function DashboardClient({
       const params = new URLSearchParams({ from, to });
       if (status) params.set("status", status);
       if (stylistId) params.set("stylistId", stylistId);
-      const res = await fetch(`/api/staff/bookings?${params.toString()}`);
-      const data = (await res.json()) as { bookings?: Booking[]; error?: string };
-      if (!res.ok) throw new Error(data.error || "Failed to load bookings");
+      const data = await getJson<{ bookings?: Booking[] }>(
+        `/api/staff/bookings?${params.toString()}`,
+      );
       setBookings(data.bookings ?? []);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Failed to load bookings");
+      setError(toErrorMessage(e, "Failed to load bookings"));
     } finally {
       setLoading(false);
     }
@@ -97,16 +99,18 @@ export function DashboardClient({
 
   useEffect(() => { void load(); }, [status, stylistId, weekStartDay, timeZone]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function setBookingStatus(id: string, nextStatus: "COMPLETED" | "NO_SHOW") {
+  async function setBookingStatus(id: string, nextStatus: "IN_PROGRESS" | "COMPLETED" | "NO_SHOW") {
     setError(null);
-    const res = await fetch(`/api/staff/bookings/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: nextStatus }),
-    });
-    const data = (await res.json()) as { error?: string };
-    if (!res.ok) { setError(data.error || "Update failed"); return; }
-    await load();
+    try {
+      await getJson(`/api/staff/bookings/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      }, "Update failed");
+      await load();
+    } catch (e: unknown) {
+      setError(toErrorMessage(e, "Update failed"));
+    }
   }
 
   async function logout() {
@@ -201,7 +205,7 @@ export function DashboardClient({
             <span className="text-zinc-600">Status</span>
             <select value={status} onChange={(e) => setStatus(e.target.value)} className="mt-1 block w-full rounded-lg border border-zinc-300 px-3 py-2">
               <option value="">All</option>
-              {["PENDING", "CONFIRMED", "CANCELLED", "COMPLETED", "NO_SHOW"].map((s) => <option key={s} value={s}>{s}</option>)}
+              {["PENDING", "CONFIRMED", "IN_PROGRESS", "CANCELLED", "COMPLETED", "NO_SHOW"].map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </label>
           {session.role === "OWNER" && (
@@ -289,6 +293,11 @@ export function DashboardClient({
                     <td className="px-4 py-3">
                       {b.status === "CONFIRMED" ? (
                         <div className="flex gap-2">
+                          <button onClick={() => void setBookingStatus(b.id, "IN_PROGRESS")} className="rounded-md border border-zinc-300 px-2 py-1 text-xs">Start</button>
+                          <button onClick={() => void setBookingStatus(b.id, "NO_SHOW")} className="rounded-md border border-zinc-300 px-2 py-1 text-xs">No-show</button>
+                        </div>
+                      ) : b.status === "IN_PROGRESS" ? (
+                        <div className="flex gap-2">
                           <button onClick={() => void setBookingStatus(b.id, "COMPLETED")} className="rounded-md border border-zinc-300 px-2 py-1 text-xs">Complete</button>
                           <button onClick={() => void setBookingStatus(b.id, "NO_SHOW")} className="rounded-md border border-zinc-300 px-2 py-1 text-xs">No-show</button>
                         </div>
@@ -344,7 +353,13 @@ export function DashboardClient({
                               {b.stylist.name}
                             </div>
                             {b.status === "CONFIRMED" && (
-                              <div className="mt-2 flex gap-1">
+                              <div className="mt-2 flex flex-wrap gap-1">
+                                <button onClick={() => void setBookingStatus(b.id, "IN_PROGRESS")} className="whitespace-nowrap rounded border border-zinc-300 px-1.5 py-0.5">Start</button>
+                                <button onClick={() => void setBookingStatus(b.id, "NO_SHOW")} className="whitespace-nowrap rounded border border-zinc-300 px-1.5 py-0.5">No-show</button>
+                              </div>
+                            )}
+                            {b.status === "IN_PROGRESS" && (
+                              <div className="mt-2 flex flex-wrap gap-1">
                                 <button onClick={() => void setBookingStatus(b.id, "COMPLETED")} className="whitespace-nowrap rounded border border-zinc-300 px-1.5 py-0.5">Complete</button>
                                 <button onClick={() => void setBookingStatus(b.id, "NO_SHOW")} className="whitespace-nowrap rounded border border-zinc-300 px-1.5 py-0.5">No-show</button>
                               </div>

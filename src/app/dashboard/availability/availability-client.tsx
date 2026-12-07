@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { wallTimeToInstant } from "@/lib/day-range";
+import { getJson, toErrorMessage } from "@/lib/api-error";
 import { EmptyState, ErrorState, LoadingBlock } from "@/components/feedback";
 
 type Rule = { id?: string; weekday: number; startTime: string; endTime: string };
@@ -29,14 +30,12 @@ export function AvailabilityClient({ timeZone }: { timeZone: string }) {
   const [loading, setLoading] = useState(true);
 
   async function load() {
-    const res = await fetch("/api/stylists");
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Failed to load");
+    const data = await getJson<{ stylists: Stylist[] }>("/api/stylists");
     setStylists(data.stylists);
-    const s = data.stylists.find((x: Stylist) => x.id === selected) ?? data.stylists[0];
+    const s = data.stylists.find((x) => x.id === selected) ?? data.stylists[0];
     if (s) {
       setSelected(s.id);
-      setRules(s.availability.map((r: any) => ({ weekday: r.weekday, startTime: r.startTime, endTime: r.endTime })));
+      setRules(s.availability.map((r) => ({ weekday: r.weekday, startTime: r.startTime, endTime: r.endTime })));
       setTimeOff(s.timeOff);
     }
   }
@@ -47,7 +46,7 @@ export function AvailabilityClient({ timeZone }: { timeZone: string }) {
     try {
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load");
+      setError(toErrorMessage(e, "Failed to load"));
     } finally {
       setLoading(false);
     }
@@ -62,10 +61,12 @@ export function AvailabilityClient({ timeZone }: { timeZone: string }) {
 
   async function saveRules() {
     setError(null);
-    const res = await fetch(`/api/stylists/${selected}/availability`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rules }) });
-    const data = await res.json();
-    if (!res.ok) { setError(data.error || "Save failed"); return; }
-    await reload();
+    try {
+      await getJson(`/api/stylists/${selected}/availability`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rules }) }, "Save failed");
+      await reload();
+    } catch (e) {
+      setError(toErrorMessage(e, "Save failed"));
+    }
   }
 
   async function addTimeOff(e: React.FormEvent) {
@@ -80,19 +81,23 @@ export function AvailabilityClient({ timeZone }: { timeZone: string }) {
       setError("Invalid date or time.");
       return;
     }
-    const res = await fetch(`/api/stylists/${selected}/time-off`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), reason: newOff.reason || undefined }) });
-    const data = await res.json();
-    if (!res.ok) { setError(data.error || "Add time off failed"); return; }
-    setNewOff({ startsAt: "", endsAt: "", reason: "" });
-    await reload();
+    try {
+      await getJson(`/api/stylists/${selected}/time-off`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), reason: newOff.reason || undefined }) }, "Add time off failed");
+      setNewOff({ startsAt: "", endsAt: "", reason: "" });
+      await reload();
+    } catch (e) {
+      setError(toErrorMessage(e, "Add time off failed"));
+    }
   }
 
   async function removeTimeOff(id: string) {
     setError(null);
-    const res = await fetch(`/api/stylists/${selected}/time-off/${id}`, { method: "DELETE" });
-    const data = await res.json();
-    if (!res.ok) { setError(data.error || "Delete failed"); return; }
-    await reload();
+    try {
+      await getJson(`/api/stylists/${selected}/time-off/${id}`, { method: "DELETE" }, "Delete failed");
+      await reload();
+    } catch (e) {
+      setError(toErrorMessage(e, "Delete failed"));
+    }
   }
 
   return (

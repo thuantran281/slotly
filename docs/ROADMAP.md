@@ -62,7 +62,7 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 - [x] Enforce the cancellation cutoff (24h) server-side
 - [x] Dashboard booking list with week/status/stylist filters
 - [x] Week calendar view in dashboard (FR-12)
-- [x] Mark `COMPLETED` / `NO_SHOW`
+- [x] Mark `IN_PROGRESS` / `COMPLETED` / `NO_SHOW`
 - [x] Role checks: stylist sees only own schedule; owner sees all (server-enforced)
 
 **Done when:** cancel inside 24h is rejected, outside 24h works, and a stylist cannot edit another stylist's time off.
@@ -117,6 +117,8 @@ Add one row per week (or per meaningful session).
 | 2026-12-06 | Realistic demo seed: 6 customers and 22 bookings across last, current, and next week for all three stylists, covering `CONFIRMED`, `COMPLETED`, `NO_SHOW`, and `CANCELLED`, with notes on upcoming visits; every appointment is guarded to 09:00-16:00 salon time (stored as UTC), and week cards no longer wrap "No-show" | Statuses are derived from the clock, so a run late in the week shows a mostly completed week; demo accounts still share `password123` |
 | 2026-12-06 | Empty, loading, and error states: shared `LoadingBlock` / `EmptyState` / `ErrorState` primitives, a branded 404 and root error boundary, retry actions on failed loads, an invalid-manage-link page, and filtered-empty vs. empty-week dashboard messaging | The invalid-manage-link check is a manual/temporary Playwright check, not a permanent fifth journey; the E2E suite stays at four |
 | 2026-12-06 | Refactor: shared API error handling via `src/server/api-error.ts` (`isApiError` + `apiErrorResponse`); every API route catch block now delegates to it, removing duplicated `instanceof` chains and the per-handler fallback | Behavior preserved (4xx pass through, unexpected log + 500); staff bookings `status` filter now parses via `parseStatus` instead of `as any` | Next refactor candidate: shared client-side fetch error handling; remaining `any`s in tests and a few client components |
+| 2026-12-07 | Refactor: shared client API error handling via `src/lib/api-error.ts` (`ApiError`, `getJson`, `toErrorMessage`); booking flow, manage booking, login, and staff dashboard clients now fetch through `getJson` instead of inline `res.ok` checks | Behavior preserved via fallbacks and error states; availability client also dropped its last `any` | Remaining `any`s in integration test fixtures; then shared date/number formatters |
+| 2026-12-07 | `IN_PROGRESS` booking status: staff can start a confirmed appointment, then complete or no-show it; active-slot queries and the DB exclusion constraint include it, and the seed marks currently-running demo appointments as in progress | `IN_PROGRESS` blocks the slot but cannot be cancelled; customers still cannot modify a started booking |
 | | | |
 | | | |
 | | | |

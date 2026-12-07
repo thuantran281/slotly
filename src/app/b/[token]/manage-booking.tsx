@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { dateInZone, dayRangeInZone } from "@/lib/day-range";
+import { ApiError, getJson, toErrorMessage } from "@/lib/api-error";
 import { EmptyState, ErrorState, LoadingBlock } from "@/components/feedback";
 
 type BookingView = {
@@ -29,25 +30,6 @@ function formatTime(iso: string, tz: string) {
   return new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: tz }).format(new Date(iso));
 }
 
-class HttpError extends Error {
-  status: number;
-
-  constructor(message: string, status: number) {
-    super(message);
-    this.name = "HttpError";
-    this.status = status;
-  }
-}
-
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  const data = (await res.json()) as T & { error?: string };
-  if (!res.ok) {
-    throw new HttpError((data as { error?: string }).error || "Request failed", res.status);
-  }
-  return data;
-}
-
 export function ManageBooking({ token }: { token: string }) {
   const [view, setView] = useState<BookingView | null>(null);
   const [loading, setLoading] = useState(true);
@@ -72,8 +54,8 @@ export function ManageBooking({ token }: { token: string }) {
       setSlotsTz(data.business.timezone);
       setDay(dateInZone(new Date(data.booking.startsAt), data.business.timezone));
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Failed to load booking");
-      setErrorStatus(e instanceof HttpError ? e.status : null);
+      setError(toErrorMessage(e, "Failed to load booking"));
+      setErrorStatus(e instanceof ApiError ? e.status : null);
     } finally {
       setLoading(false);
     }
@@ -107,7 +89,7 @@ export function ManageBooking({ token }: { token: string }) {
       })
       .catch((e: unknown) => {
         if (!active) return;
-        setError(e instanceof Error ? e.message : "Failed to load slots");
+        setError(toErrorMessage(e, "Failed to load slots"));
       })
       .finally(() => {
         if (active) setLoadingSlots(false);
@@ -123,13 +105,15 @@ export function ManageBooking({ token }: { token: string }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/public/bookings/${encodeURIComponent(token)}/cancel`, { method: "POST" });
-      const data = (await res.json()) as BookingView & { error?: string };
-      if (!res.ok) throw new Error(data.error || "Cancel failed");
+      const data = await getJson<BookingView>(
+        `/api/public/bookings/${encodeURIComponent(token)}/cancel`,
+        { method: "POST" },
+        "Cancel failed",
+      );
       setView(data);
       setRescheduling(false);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Cancel failed");
+      setError(toErrorMessage(e, "Cancel failed"));
     } finally {
       setBusy(false);
     }
@@ -140,18 +124,20 @@ export function ManageBooking({ token }: { token: string }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/public/bookings/${encodeURIComponent(token)}/reschedule`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ startsAt: newStartsAt }),
-      });
-      const data = (await res.json()) as BookingView & { error?: string };
-      if (!res.ok) throw new Error(data.error || "Reschedule failed");
+      const data = await getJson<BookingView>(
+        `/api/public/bookings/${encodeURIComponent(token)}/reschedule`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ startsAt: newStartsAt }),
+        },
+        "Reschedule failed",
+      );
       setView(data);
       setRescheduling(false);
       setNewStartsAt("");
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Reschedule failed");
+      setError(toErrorMessage(e, "Reschedule failed"));
     } finally {
       setBusy(false);
     }
@@ -160,6 +146,7 @@ export function ManageBooking({ token }: { token: string }) {
   const statusColor = useMemo(() => {
     switch (view?.booking.status) {
       case "CONFIRMED": return "text-emerald-700 bg-emerald-50";
+      case "IN_PROGRESS": return "text-purple-700 bg-purple-50";
       case "CANCELLED": return "text-zinc-700 bg-zinc-100";
       default: return "text-amber-700 bg-amber-50";
     }

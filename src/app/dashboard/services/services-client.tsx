@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { EmptyState, ErrorState, LoadingBlock } from "@/components/feedback";
+import { getJson, toErrorMessage } from "@/lib/api-error";
 
 type Service = { id: string; name: string; durationMin: number; bufferAfterMin: number; priceCents: number; isActive: boolean };
 
@@ -15,9 +16,7 @@ export function ServicesClient() {
   const [loading, setLoading] = useState(true);
 
   async function load() {
-    const res = await fetch("/api/services");
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Failed to load");
+    const data = await getJson<{ services: Service[] }>("/api/services");
     setServices(data.services);
   }
 
@@ -27,7 +26,7 @@ export function ServicesClient() {
     try {
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load");
+      setError(toErrorMessage(e, "Failed to load"));
     } finally {
       setLoading(false);
     }
@@ -38,18 +37,14 @@ export function ServicesClient() {
   async function create(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    const res = await fetch("/api/services", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
-    const data = await res.json();
-    if (!res.ok) { setError(data.error || "Create failed"); return; }
+    await getJson("/api/services", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) }, "Create failed");
     setForm(empty);
     await reload();
   }
 
   async function save(service: Service) {
     setError(null);
-    const res = await fetch(`/api/services/${service.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(service) });
-    const data = await res.json();
-    if (!res.ok) { setError(data.error || "Save failed"); return; }
+    await getJson(`/api/services/${service.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(service) }, "Save failed");
     await reload();
   }
 
