@@ -22,7 +22,7 @@ export async function listStaffBookings(session: SessionUser, params: {
   from?: Date;
   to?: Date;
   stylistId?: string;
-  status?: "PENDING" | "CONFIRMED" | "CANCELLED" | "COMPLETED" | "NO_SHOW";
+  status?: "PENDING" | "CONFIRMED" | "IN_PROGRESS" | "CANCELLED" | "COMPLETED" | "NO_SHOW";
 }) {
   const where: any = { businessId: session.businessId };
   if (params.from || params.to) {
@@ -64,7 +64,7 @@ export async function listStaffBookings(session: SessionUser, params: {
 export async function updateStaffBookingStatus(
   session: SessionUser,
   bookingId: string,
-  status: "COMPLETED" | "NO_SHOW",
+  status: "IN_PROGRESS" | "COMPLETED" | "NO_SHOW",
 ) {
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },

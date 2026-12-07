@@ -4,20 +4,17 @@ const prisma = new PrismaClient();
 
 try {
   await prisma.$executeRawUnsafe(`CREATE EXTENSION IF NOT EXISTS btree_gist;`);
+  // Drop first so an older predicate (e.g. without IN_PROGRESS) is upgraded.
+  await prisma.$executeRawUnsafe(
+    `ALTER TABLE "Booking" DROP CONSTRAINT IF EXISTS no_overlap;`,
+  );
   await prisma.$executeRawUnsafe(`
-    DO $$
-    BEGIN
-      IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint WHERE conname = 'no_overlap'
-      ) THEN
-        ALTER TABLE "Booking"
-        ADD CONSTRAINT no_overlap
-        EXCLUDE USING gist (
-          "stylistId" WITH =,
-          tsrange("startsAt", "blockedUntil", '[)') WITH &&
-        ) WHERE (status IN ('PENDING', 'CONFIRMED'));
-      END IF;
-    END $$;
+    ALTER TABLE "Booking"
+    ADD CONSTRAINT no_overlap
+    EXCLUDE USING gist (
+      "stylistId" WITH =,
+      tsrange("startsAt", "blockedUntil", '[)') WITH &&
+    ) WHERE (status IN ('PENDING', 'CONFIRMED', 'IN_PROGRESS'));
   `);
   console.log("no_overlap constraint ensured");
 } finally {

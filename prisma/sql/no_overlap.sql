@@ -9,4 +9,4 @@ ADD CONSTRAINT no_overlap
 EXCLUDE USING gist (
   "stylistId" WITH =,
   tsrange("startsAt", "blockedUntil", '[)') WITH &&
-) WHERE (status IN ('PENDING', 'CONFIRMED'));
+) WHERE (status IN ('PENDING', 'CONFIRMED', 'IN_PROGRESS'));

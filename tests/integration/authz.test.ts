@@ -111,8 +111,11 @@ describeIntegration("staff authz and owner CRUD (integration)", () => {
     await expect(updateStaffBookingStatus({ ...maya, role: "STYLIST" }, bookingJordan.id, "COMPLETED")).rejects.toMatchObject({ status: 403 });
   });
 
-  it("allows owner to update booking status", async () => {
-    const updated = await updateStaffBookingStatus({ ...owner, role: "OWNER" }, bookingMaya.id, "COMPLETED");
-    expect(updated.status).toBe("COMPLETED");
+  it("allows owner to start and complete a booking", async () => {
+    const started = await updateStaffBookingStatus({ ...owner, role: "OWNER" }, bookingMaya.id, "IN_PROGRESS");
+    expect(started.status).toBe("IN_PROGRESS");
+
+    const completed = await updateStaffBookingStatus({ ...owner, role: "OWNER" }, bookingMaya.id, "COMPLETED");
+    expect(completed.status).toBe("COMPLETED");
   });
 });

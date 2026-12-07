@@ -3,7 +3,7 @@ import { requireSession } from "@/lib/auth";
 import { listStaffBookings } from "@/server/staff-bookings";
 import { apiErrorResponse } from "@/server/api-error";
 
-const ALLOWED_STATUSES = ["PENDING", "CONFIRMED", "CANCELLED", "COMPLETED", "NO_SHOW"] as const;
+const ALLOWED_STATUSES = ["PENDING", "CONFIRMED", "IN_PROGRESS", "CANCELLED", "COMPLETED", "NO_SHOW"] as const;
 
 function parseDate(value: string | null) {
   if (!value) return undefined;

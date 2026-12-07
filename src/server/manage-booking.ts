@@ -1,6 +1,6 @@
 import { Prisma, type BookingStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { canModifyBooking, canTransition } from "@/lib/booking-rules";
+import { ACTIVE_STATUSES, canModifyBooking, canTransition } from "@/lib/booking-rules";
 import { getAvailableSlots } from "@/lib/slots";
 import { businessZone } from "@/lib/timezone";
 import {
@@ -236,7 +236,7 @@ export async function rescheduleBookingByToken(
     prisma.booking.findMany({
       where: {
         stylistId: stylist.id,
-        status: { in: ["PENDING", "CONFIRMED"] },
+        status: { in: [...ACTIVE_STATUSES] },
         id: { not: existing.id },
         startsAt: { lt: rangeEnd },
         blockedUntil: { gt: rangeStart },

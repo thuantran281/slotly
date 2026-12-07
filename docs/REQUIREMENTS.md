@@ -41,7 +41,7 @@ Keep it short on purpose. No UML, no 40-page SRS. Every requirement has a testab
 | FR-07 | Staff log in with two roles: `OWNER` and `STYLIST` | a stylist cannot reach owner routes |
 | FR-08 | Owner can CRUD services, stylists, weekly availability, and time off | all four are editable from the UI |
 | FR-09 | Stylist sees only own bookings; owner sees all | role-filtered list verified with two accounts |
-| FR-10 | Bookings carry status `CONFIRMED` / `CANCELLED` / `COMPLETED` / `NO_SHOW` | staff can mark completed/no-show and filters work |
+| FR-10 | Bookings carry status `CONFIRMED` / `IN_PROGRESS` / `CANCELLED` / `COMPLETED` / `NO_SHOW` | staff can start, complete, or no-show a booking and filters work |
 
 ### Should (v2, after Musts are solid)
 
@@ -76,14 +76,14 @@ These are the rules that make this more than CRUD. They live in pure functions u
 | ID | Rule | Enforced by |
 |---|---|---|
 | BR-01 | Bookable slots start every 15 min inside a stylist's weekly rule, and `duration + buffer` must fit before closing | `lib/slots.ts` |
-| BR-02 | An active booking occupies `[startsAt, endsAt + buffer)`; only `PENDING` / `CONFIRMED` block a slot | `lib/slots.ts` + DB exclusion constraint |
+| BR-02 | An active booking occupies `[startsAt, endsAt + buffer)`; only `PENDING` / `CONFIRMED` / `IN_PROGRESS` block a slot | `lib/slots.ts` + DB exclusion constraint |
 | BR-03 | No booking may overlap another booking or a time-off window for the same stylist | DB constraint + transaction |
 | BR-04 | Bookings require `now + leadTimeMin <= startsAt <= now + maxAdvanceDays` | `lib/slots.ts` + server re-check |
 | BR-05 | Local times that don't exist on DST spring-forward are never offered; all storage is UTC | `lib/timezone.ts` |
 | BR-06 | A stylist can only be booked for services explicitly assigned to them | server validation |
 | BR-07 | Price is derived from the Service record, never accepted from the client | server |
 | BR-08 | Cancel/reschedule only while `startsAt - now >= 24h` and status is active | `lib/booking-rules.ts` |
-| BR-09 | Transitions: `CONFIRMED → CANCELLED / COMPLETED / NO_SHOW`; terminal states can't be reopened; cancelling frees the slot | `lib/booking-rules.ts` |
+| BR-09 | Transitions: `PENDING → CONFIRMED / CANCELLED`, `CONFIRMED → IN_PROGRESS / CANCELLED / COMPLETED / NO_SHOW`, `IN_PROGRESS → COMPLETED / NO_SHOW`; terminal states can't be reopened; cancelling frees the slot | `lib/booking-rules.ts` |
 | BR-10 | A stylist may view/change only their own bookings and availability; owner may view all | server permission checks |
 | BR-11 | Each booking has a unique unguessable token granting manage rights for that booking only | server |
 | BR-12 | "Any stylist" aggregates distinct free slots across assigned stylists (Should) | `lib/slots.ts` |

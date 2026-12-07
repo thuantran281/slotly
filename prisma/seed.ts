@@ -205,6 +205,8 @@ async function main() {
     const endsAt = startsAt.plus({ minutes: service.durationMin });
     const blockedUntil = endsAt.plus({ minutes: service.bufferAfterMin });
     const isPast = endsAt.toMillis() < now.toMillis();
+    const isUnderway =
+      startsAt.toMillis() <= now.toMillis() && !isPast;
 
     // Keep every demo appointment inside salon hours, including its buffer.
     const startMinutes = startsAt.hour * 60 + startsAt.minute;
@@ -222,10 +224,13 @@ async function main() {
     latestEndMinutes = Math.max(latestEndMinutes, endMinutes);
 
     // A future appointment cannot be a no-show yet; cancelling ahead of time is
-    // normal, so that status is kept as-is.
+    // normal, so that status is kept as-is. An appointment that is happening
+    // right now is shown as IN_PROGRESS.
     let status: BookingStatus = isPast
       ? BookingStatus.COMPLETED
-      : BookingStatus.CONFIRMED;
+      : isUnderway
+        ? BookingStatus.IN_PROGRESS
+        : BookingStatus.CONFIRMED;
     if (seed.status === BookingStatus.NO_SHOW && isPast) {
       status = BookingStatus.NO_SHOW;
     } else if (seed.status === BookingStatus.CANCELLED) {

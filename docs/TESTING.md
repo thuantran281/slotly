@@ -43,7 +43,7 @@ Fast, no database, no network. These test the business rules from `REQUIREMENTS.
 
 13. Cancel allowed above the 24h cutoff, rejected below it
 14. Reschedule respects the same cutoff
-15. `CONFIRMED → CANCELLED / COMPLETED / NO_SHOW` allowed
+15. `CONFIRMED → IN_PROGRESS / CANCELLED / COMPLETED / NO_SHOW` allowed; `IN_PROGRESS → COMPLETED / NO_SHOW` allowed
 16. Terminal states cannot be reopened
 17. Price is taken from `Service`, ignoring any client-supplied value
 

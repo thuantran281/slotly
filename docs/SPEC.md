@@ -20,7 +20,7 @@ The scope is deliberately small but contains every hard problem: availability ma
 
 1. **Book** — customer picks service → stylist (or "any") → date → slot → enters name/email/phone → gets confirmation email with a manage link.
 2. **Manage** — customer opens the token link, sees the appointment, cancels or reschedules within the cutoff window.
-3. **Operate** — staff view the week calendar, filter bookings, mark `COMPLETED` / `NO_SHOW`, and block time off.
+3. **Operate** — staff view the week calendar, filter bookings, start appointments (`IN_PROGRESS`), mark `COMPLETED` / `NO_SHOW`, and block time off.
 
 ---
 
@@ -107,13 +107,13 @@ model Booking {
 }
 
 enum Role          { OWNER STYLIST }
-enum BookingStatus { PENDING CONFIRMED CANCELLED COMPLETED NO_SHOW }
+enum BookingStatus { PENDING CONFIRMED IN_PROGRESS CANCELLED COMPLETED NO_SHOW }
 ```
 
 Notes:
 
 - `blockedUntil` is set in application code as `endsAt + service.bufferAfterMin`.
-- Only `PENDING` and `CONFIRMED` block a slot; the others free it.
+- Only `PENDING`, `CONFIRMED`, and `IN_PROGRESS` block a slot; the others free it.
 - All timestamps are stored in **UTC**. Local time exists only at the UI/API edge.
 
 ---
@@ -130,7 +130,7 @@ ADD CONSTRAINT no_overlap
 EXCLUDE USING gist (
   "stylistId" WITH =,
   tstzrange("startsAt", "blockedUntil") WITH &&
-) WHERE (status IN ('PENDING', 'CONFIRMED'));
+) WHERE (status IN ('PENDING', 'CONFIRMED', 'IN_PROGRESS'));
 ```
 
 Result: two customers submitting the same slot simultaneously → exactly one succeeds, the other receives **409 Conflict**. Correctness does not depend on a UI check.

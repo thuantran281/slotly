@@ -125,6 +125,6 @@ ADD CONSTRAINT no_overlap
 EXCLUDE USING gist (
   "stylistId" WITH =,
   tsrange("startsAt", "blockedUntil", '[)') WITH &amp;&amp;
-) WHERE (status IN ('PENDING', 'CONFIRMED'));  -- prevents overlapping active bookings per stylist</pre>
+) WHERE (status IN ('PENDING', 'CONFIRMED', 'IN_PROGRESS'));  -- prevents overlapping active bookings per stylist</pre>
 </body>
 </html>

@@ -9,11 +9,13 @@ import {
 const now = new Date("2026-03-02T12:00:00.000Z");
 
 describe("booking rules", () => {
-  it("treats only PENDING and CONFIRMED as active", () => {
+  it("treats PENDING, CONFIRMED and IN_PROGRESS as active", () => {
     expect(isActiveStatus("PENDING")).toBe(true);
     expect(isActiveStatus("CONFIRMED")).toBe(true);
+    expect(isActiveStatus("IN_PROGRESS")).toBe(true);
     expect(isActiveStatus("CANCELLED")).toBe(false);
     expect(isActiveStatus("COMPLETED")).toBe(false);
+    expect(isActiveStatus("NO_SHOW")).toBe(false);
   });
 
   it("allows modification exactly at the 24h cutoff", () => {
@@ -28,11 +30,16 @@ describe("booking rules", () => {
 
     expect(canModifyBooking({ status: "CONFIRMED", startsAt: justInside, now })).toBe(false);
     expect(canModifyBooking({ status: "CANCELLED", startsAt: outside, now })).toBe(false);
+    expect(canModifyBooking({ status: "IN_PROGRESS", startsAt: outside, now })).toBe(false);
   });
 
   it("allows only the defined status transitions", () => {
     expect(canTransition("CONFIRMED", "CANCELLED")).toBe(true);
+    expect(canTransition("CONFIRMED", "IN_PROGRESS")).toBe(true);
     expect(canTransition("CONFIRMED", "COMPLETED")).toBe(true);
+    expect(canTransition("IN_PROGRESS", "COMPLETED")).toBe(true);
+    expect(canTransition("IN_PROGRESS", "NO_SHOW")).toBe(true);
+    expect(canTransition("IN_PROGRESS", "CANCELLED")).toBe(false);
     expect(canTransition("PENDING", "CONFIRMED")).toBe(true);
     expect(canTransition("CANCELLED", "CONFIRMED")).toBe(false);
     expect(canTransition("COMPLETED", "NO_SHOW")).toBe(false);

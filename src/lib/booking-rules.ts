@@ -1,21 +1,22 @@
-export type ActiveStatus = "PENDING" | "CONFIRMED";
+export type ActiveStatus = "PENDING" | "CONFIRMED" | "IN_PROGRESS";
 export type TerminalStatus = "CANCELLED" | "COMPLETED" | "NO_SHOW";
 
-const ACTIVE_STATUSES: string[] = ["PENDING", "CONFIRMED"];
+export const ACTIVE_STATUSES = ["PENDING", "CONFIRMED", "IN_PROGRESS"] as const;
 
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   PENDING: ["CONFIRMED", "CANCELLED"],
-  CONFIRMED: ["CANCELLED", "COMPLETED", "NO_SHOW"],
+  CONFIRMED: ["IN_PROGRESS", "CANCELLED", "COMPLETED", "NO_SHOW"],
+  IN_PROGRESS: ["COMPLETED", "NO_SHOW"],
   CANCELLED: [],
   COMPLETED: [],
   NO_SHOW: [],
 };
 
 export function isActiveStatus(status: string): boolean {
-  return ACTIVE_STATUSES.includes(status);
+  return (ACTIVE_STATUSES as readonly string[]).includes(status);
 }
 
-/** Cancel/reschedule are allowed while start - now >= cutoff. */
+/** Customer cancel/reschedule are allowed while start - now >= cutoff and the appointment has not started. */
 export function canModifyBooking(input: {
   status: string;
   startsAt: Date;
@@ -24,7 +25,7 @@ export function canModifyBooking(input: {
 }): boolean {
   const cutoffMs = (input.cutoffHours ?? 24) * 3_600_000;
   return (
-    isActiveStatus(input.status) &&
+    (input.status === "PENDING" || input.status === "CONFIRMED") &&
     input.startsAt.getTime() - input.now.getTime() >= cutoffMs
   );
 }

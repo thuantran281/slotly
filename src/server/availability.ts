@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { getAvailableSlots } from "@/lib/slots";
 import { businessZone } from "@/lib/timezone";
+import { ACTIVE_STATUSES } from "@/lib/booking-rules";
 
 export interface AvailabilityInput {
   slug: string;
@@ -43,7 +44,7 @@ export async function getAvailability(input: AvailabilityInput) {
       },
       bookings: {
         where: {
-          status: { in: ["PENDING", "CONFIRMED"] },
+          status: { in: [...ACTIVE_STATUSES] },
           startsAt: { lt: input.to },
           blockedUntil: { gt: input.from },
         },

@@ -11,6 +11,7 @@ import {
 import { runBestEffortEmails } from "@/server/email-jobs";
 import { staffRecipientEmails } from "@/server/staff-recipients";
 import { isNoOverlapError } from "@/server/prisma-errors";
+import { ACTIVE_STATUSES } from "@/lib/booking-rules";
 import { DateTime } from "luxon";
 
 export class BookingError extends Error {
@@ -107,7 +108,7 @@ export async function createPublicBooking(
     prisma.booking.findMany({
       where: {
         stylistId: stylist.id,
-        status: { in: ["PENDING", "CONFIRMED"] },
+        status: { in: [...ACTIVE_STATUSES] },
         startsAt: { lt: rangeEnd },
         blockedUntil: { gt: rangeStart },
       },

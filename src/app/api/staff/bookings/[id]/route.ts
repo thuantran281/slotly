@@ -4,7 +4,7 @@ import { requireSession } from "@/lib/auth";
 import { updateStaffBookingStatus } from "@/server/staff-bookings";
 import { apiErrorResponse } from "@/server/api-error";
 
-const schema = z.object({ status: z.enum(["COMPLETED", "NO_SHOW"]) });
+const schema = z.object({ status: z.enum(["IN_PROGRESS", "COMPLETED", "NO_SHOW"]) });
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
