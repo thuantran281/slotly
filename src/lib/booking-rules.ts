@@ -1,6 +1,9 @@
 export type ActiveStatus = "PENDING" | "CONFIRMED" | "IN_PROGRESS";
 export type TerminalStatus = "CANCELLED" | "COMPLETED" | "NO_SHOW";
 
+/** Sentinel passed by the booking flow when the customer has no stylist preference. */
+export const ANY_STYLIST_ID = "any";
+
 export const ACTIVE_STATUSES = ["PENDING", "CONFIRMED", "IN_PROGRESS"] as const;
 
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
@@ -32,6 +35,25 @@ export function canModifyBooking(input: {
 
 export function canTransition(from: string, to: string): boolean {
   return ALLOWED_TRANSITIONS[from]?.includes(to) ?? false;
+}
+
+/** Staff may check in or complete shortly before the start, but cannot no-show early. */
+export const EARLY_STATUS_GRACE_MIN = 15;
+
+export function canChangeStatusNow(input: {
+  status: string;
+  startsAt: Date;
+  now: Date;
+  earlyGraceMin?: number;
+}): boolean {
+  const graceMs = (input.earlyGraceMin ?? EARLY_STATUS_GRACE_MIN) * 60_000;
+  if (input.status === "IN_PROGRESS" || input.status === "COMPLETED") {
+    return input.now.getTime() >= input.startsAt.getTime() - graceMs;
+  }
+  if (input.status === "NO_SHOW") {
+    return input.now.getTime() >= input.startsAt.getTime();
+  }
+  return false;
 }
 
 /** Price always comes from the Service record, never from the client. */

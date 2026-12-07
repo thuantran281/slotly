@@ -11,7 +11,7 @@ import {
 import { runBestEffortEmails } from "@/server/email-jobs";
 import { staffRecipientEmails } from "@/server/staff-recipients";
 import { isNoOverlapError } from "@/server/prisma-errors";
-import { ACTIVE_STATUSES } from "@/lib/booking-rules";
+import { ACTIVE_STATUSES, ANY_STYLIST_ID } from "@/lib/booking-rules";
 import { DateTime } from "luxon";
 
 export class BookingError extends Error {
@@ -33,6 +33,7 @@ export interface CreateBookingResult {
     cancelToken: string;
     managePath: string;
   };
+  stylist: { id: string; name: string };
 }
 
 function sameInstant(a: Date, b: Date): boolean {
@@ -63,40 +64,17 @@ export async function createPublicBooking(
     throw new BookingError(400, "Invalid startsAt");
   }
 
-  const [service, stylist] = await Promise.all([
-    prisma.service.findFirst({
-      where: { id: input.serviceId, businessId: business.id, isActive: true },
-      select: {
-        id: true,
-        name: true,
-        durationMin: true,
-        bufferAfterMin: true,
-        priceCents: true,
-      },
-    }),
-    prisma.stylist.findFirst({
-      where: { id: input.stylistId, businessId: business.id, isActive: true },
-      select: {
-        id: true,
-        name: true,
-        services: { where: { serviceId: input.serviceId }, select: { serviceId: true } },
-        availability: { select: { weekday: true, startTime: true, endTime: true } },
-        user: { select: { email: true } },
-      },
-    }),
-  ]);
-
-  if (!service || !stylist) {
-    throw new BookingError(404, "Service or stylist not found");
-  }
-  if (stylist.services.length === 0) {
-    throw new BookingError(409, "Stylist does not offer this service");
-  }
-
-  const endsAt = new Date(startsAt.getTime() + service.durationMin * 60_000);
-  const blockedUntil = new Date(
-    endsAt.getTime() + service.bufferAfterMin * 60_000,
-  );
+  const service = await prisma.service.findFirst({
+    where: { id: input.serviceId, businessId: business.id, isActive: true },
+    select: {
+      id: true,
+      name: true,
+      durationMin: true,
+      bufferAfterMin: true,
+      priceCents: true,
+    },
+  });
+  if (!service) throw new BookingError(404, "Service or stylist not found");
 
   const zone = businessZone(business.timezone);
   const dayStart = DateTime.fromJSDate(startsAt, { zone }).startOf("day");
@@ -104,98 +82,177 @@ export async function createPublicBooking(
   const rangeStart = dayStart.toJSDate();
   const rangeEnd = dayStart.plus({ days: 1 }).toJSDate();
 
-  const [bookings, timeOff] = await Promise.all([
+  const stylistSelect = {
+    id: true,
+    name: true,
+    services: { where: { serviceId: input.serviceId }, select: { serviceId: true } },
+    availability: { select: { weekday: true, startTime: true, endTime: true } },
+    user: { select: { email: true } },
+  } as const;
+
+  // "Any stylist" considers everyone who offers the service; a specific id is
+  // loaded even without it so the caller gets the clearer 409 below.
+  const stylists =
+    input.stylistId === ANY_STYLIST_ID
+      ? await prisma.stylist.findMany({
+          where: {
+            businessId: business.id,
+            isActive: true,
+            services: { some: { serviceId: input.serviceId } },
+          },
+          select: stylistSelect,
+        })
+      : await prisma.stylist.findMany({
+          where: {
+            id: input.stylistId,
+            businessId: business.id,
+            isActive: true,
+          },
+          select: stylistSelect,
+        });
+
+  if (stylists.length === 0) {
+    throw new BookingError(404, "Service or stylist not found");
+  }
+  if (input.stylistId !== ANY_STYLIST_ID && stylists[0].services.length === 0) {
+    throw new BookingError(409, "Stylist does not offer this service");
+  }
+
+  const eligible = stylists.filter((stylist) => stylist.services.length > 0);
+  if (eligible.length === 0) {
+    throw new BookingError(409, "No stylist offers this service");
+  }
+
+  const stylistIds = eligible.map((stylist) => stylist.id);
+  const [timeOffRows, bookingRows] = await Promise.all([
+    prisma.timeOff.findMany({
+      where: {
+        stylistId: { in: stylistIds },
+        startsAt: { lt: rangeEnd },
+        endsAt: { gt: rangeStart },
+      },
+      select: { stylistId: true, startsAt: true, endsAt: true },
+    }),
     prisma.booking.findMany({
       where: {
-        stylistId: stylist.id,
+        stylistId: { in: stylistIds },
         status: { in: [...ACTIVE_STATUSES] },
         startsAt: { lt: rangeEnd },
         blockedUntil: { gt: rangeStart },
       },
-      select: { startsAt: true, blockedUntil: true },
-    }),
-    prisma.timeOff.findMany({
-      where: {
-        stylistId: stylist.id,
-        startsAt: { lt: rangeEnd },
-        endsAt: { gt: rangeStart },
-      },
-      select: { startsAt: true, endsAt: true },
+      select: { stylistId: true, startsAt: true, blockedUntil: true },
     }),
   ]);
 
-  const slots = getAvailableSlots({
-    service: {
-      durationMin: service.durationMin,
-      bufferAfterMin: service.bufferAfterMin,
-    },
-    rules: stylist.availability.map((rule) => ({
-      weekday: rule.weekday,
-      startTime: rule.startTime,
-      endTime: rule.endTime,
-    })),
-    bookings: bookings.map((booking) => ({
-      startsAt: booking.startsAt,
-      blockedUntil: booking.blockedUntil,
-    })),
-    timeOff: timeOff.map((window) => ({
-      startsAt: window.startsAt,
-      endsAt: window.endsAt,
-    })),
-    rangeStart,
-    rangeEnd,
-    now,
-    timezone: business.timezone,
-  });
+  const timeOffByStylist = new Map<string, { startsAt: Date; endsAt: Date }[]>();
+  for (const row of timeOffRows) {
+    const list = timeOffByStylist.get(row.stylistId) ?? [];
+    list.push({ startsAt: row.startsAt, endsAt: row.endsAt });
+    timeOffByStylist.set(row.stylistId, list);
+  }
 
-  const matchingSlot = slots.find((slot) => sameInstant(slot.startsAt, startsAt));
-  if (!matchingSlot) {
+  const bookingsByStylist = new Map<
+    string,
+    { startsAt: Date; blockedUntil: Date }[]
+  >();
+  for (const row of bookingRows) {
+    const list = bookingsByStylist.get(row.stylistId) ?? [];
+    list.push({ startsAt: row.startsAt, blockedUntil: row.blockedUntil });
+    bookingsByStylist.set(row.stylistId, list);
+  }
+
+  type Candidate = {
+    stylist: (typeof eligible)[number];
+    slot: { startsAt: Date; endsAt: Date; blockedUntil: Date };
+    load: number;
+  };
+
+  // Run the pure engine per stylist to find everyone who can take this instant.
+  const candidates: Candidate[] = [];
+  for (const stylist of eligible) {
+    const dayBookings = bookingsByStylist.get(stylist.id) ?? [];
+    const slots = getAvailableSlots({
+      service: {
+        durationMin: service.durationMin,
+        bufferAfterMin: service.bufferAfterMin,
+      },
+      rules: stylist.availability.map((rule) => ({
+        weekday: rule.weekday,
+        startTime: rule.startTime,
+        endTime: rule.endTime,
+      })),
+      bookings: dayBookings,
+      timeOff: timeOffByStylist.get(stylist.id) ?? [],
+      rangeStart,
+      rangeEnd,
+      now,
+      timezone: business.timezone,
+    });
+    const matchingSlot = slots.find((slot) => sameInstant(slot.startsAt, startsAt));
+    if (matchingSlot) {
+      candidates.push({ stylist, slot: matchingSlot, load: dayBookings.length });
+    }
+  }
+
+  if (candidates.length === 0) {
     throw new BookingError(409, "Slot no longer available");
   }
 
-  // Use engine-computed ends/blocked to stay consistent with slot rules.
-  const canonicalEndsAt = matchingSlot.endsAt;
-  const canonicalBlockedUntil = matchingSlot.blockedUntil;
+  // "Any stylist" goes to the least-booked person that day; the id tie-break
+  // keeps repeated demo runs deterministic.
+  candidates.sort(
+    (a, b) => a.load - b.load || a.stylist.id.localeCompare(b.stylist.id),
+  );
 
   const normalizedEmail = input.customer.email.trim().toLowerCase();
 
-  let booking: Booking;
-  try {
-    booking = await prisma.$transaction(async (tx) => {
-      const customer = await tx.customer.upsert({
-        where: { email: normalizedEmail },
-        update: {
-          name: input.customer.name,
-          phone: input.customer.phone ?? null,
-        },
-        create: {
-          email: normalizedEmail,
-          name: input.customer.name,
-          phone: input.customer.phone ?? null,
-        },
-        select: { id: true },
-      });
+  let booking: Booking | null = null;
+  let chosen: Candidate | null = null;
 
-      return tx.booking.create({
-        data: {
-          businessId: business.id,
-          stylistId: stylist.id,
-          serviceId: service.id,
-          customerId: customer.id,
-          startsAt: matchingSlot.startsAt,
-          endsAt: canonicalEndsAt,
-          blockedUntil: canonicalBlockedUntil,
-          status: "CONFIRMED",
-          cancelToken: randomUUID(),
-          notes: input.notes,
-        },
+  for (const candidate of candidates) {
+    try {
+      booking = await prisma.$transaction(async (tx) => {
+        const customer = await tx.customer.upsert({
+          where: { email: normalizedEmail },
+          update: {
+            name: input.customer.name,
+            phone: input.customer.phone ?? null,
+          },
+          create: {
+            email: normalizedEmail,
+            name: input.customer.name,
+            phone: input.customer.phone ?? null,
+          },
+          select: { id: true },
+        });
+
+        return tx.booking.create({
+          data: {
+            businessId: business.id,
+            stylistId: candidate.stylist.id,
+            serviceId: service.id,
+            customerId: customer.id,
+            startsAt: candidate.slot.startsAt,
+            endsAt: candidate.slot.endsAt,
+            blockedUntil: candidate.slot.blockedUntil,
+            status: "CONFIRMED",
+            cancelToken: randomUUID(),
+            notes: input.notes,
+          },
+        });
       });
-    });
-  } catch (error) {
-    if (isNoOverlapError(error)) {
-      throw new BookingError(409, "Slot no longer available");
+      chosen = candidate;
+      break;
+    } catch (error) {
+      // With "any stylist" a concurrent request can take this person's slot;
+      // fall through to the next free candidate instead of failing the booking.
+      if (isNoOverlapError(error)) continue;
+      throw error;
     }
-    throw error;
+  }
+
+  if (!booking || !chosen) {
+    throw new BookingError(409, "Slot no longer available");
   }
 
   const managePath = `/b/${booking.cancelToken}`;
@@ -204,7 +261,7 @@ export async function createPublicBooking(
   // who also styles does not receive the same message twice.
   const staffRecipients = staffRecipientEmails([
     ...business.users.map((user) => user.email),
-    stylist.user?.email,
+    chosen.stylist.user?.email,
   ]);
 
   const emailJobs: Array<{ source: string; run: () => Promise<void> }> = [
@@ -217,7 +274,7 @@ export async function createPublicBooking(
           customerName: input.customer.name,
           businessName: business.name,
           serviceName: service.name,
-          stylistName: stylist.name,
+          stylistName: chosen.stylist.name,
           startsAt: booking.startsAt,
           timezone: business.timezone,
           managePath,
@@ -235,7 +292,7 @@ export async function createPublicBooking(
           notes: input.notes ?? null,
           businessName: business.name,
           serviceName: service.name,
-          stylistName: stylist.name,
+          stylistName: chosen.stylist.name,
           startsAt: booking.startsAt,
           timezone: business.timezone,
           dashboardPath: "/dashboard",
@@ -257,5 +314,6 @@ export async function createPublicBooking(
       cancelToken: booking.cancelToken,
       managePath,
     },
+    stylist: { id: chosen.stylist.id, name: chosen.stylist.name },
   };
 }

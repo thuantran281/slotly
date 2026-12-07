@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { canTransition } from "@/lib/booking-rules";
+import { canChangeStatusNow, canTransition } from "@/lib/booking-rules";
 import { assertStylistAccess, type SessionUser } from "@/lib/auth";
 
 export class StaffBookingError extends Error {
@@ -65,10 +65,11 @@ export async function updateStaffBookingStatus(
   session: SessionUser,
   bookingId: string,
   status: "IN_PROGRESS" | "COMPLETED" | "NO_SHOW",
+  now = new Date(),
 ) {
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
-    select: { id: true, businessId: true, stylistId: true, status: true },
+    select: { id: true, businessId: true, stylistId: true, status: true, startsAt: true },
   });
   if (!booking || booking.businessId !== session.businessId) {
     throw new StaffBookingError(404, "Booking not found");
@@ -76,6 +77,9 @@ export async function updateStaffBookingStatus(
   forbidIfNotAllowed(session, booking.stylistId);
   if (!canTransition(booking.status, status)) {
     throw new StaffBookingError(409, `Cannot transition ${booking.status} to ${status}`);
+  }
+  if (!canChangeStatusNow({ status, startsAt: booking.startsAt, now })) {
+    throw new StaffBookingError(409, "This booking hasn't started yet");
   }
 
   const updated = await prisma.booking.update({

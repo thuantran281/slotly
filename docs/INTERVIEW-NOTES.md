@@ -29,7 +29,7 @@ What to say, and what to be ready to show.
 > "Local wall-clock times are ambiguous around DST. Store instants in UTC, keep the business's IANA zone, and convert only when rendering or generating slots. A 2:00 AM slot on spring-forward day simply doesn't exist, and my tests cover that."
 
 **How does slot generation work?**
-> "It's a pure function. It expands weekly rules into 15-minute candidates, subtracts duration and buffer, removes overlaps with bookings and time off, applies lead time and the advance window, then converts to the viewer's zone. No database calls inside, so it's cheap to test."
+> "It's a pure function. It expands weekly rules into 15-minute candidates, subtracts duration and buffer, removes overlaps with bookings and time off, applies lead time and the advance window, then labels each instant in the business's zone. No database calls inside, so it's cheap to test."
 
 **How do customers manage bookings without accounts?**
 > "Each booking gets an unguessable token, emailed as a link. The token grants view/cancel/reschedule for that one booking. Cutoffs are enforced on the server, not in the UI."

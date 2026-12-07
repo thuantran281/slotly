@@ -11,12 +11,14 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] Neon database connected and migrated
 - [x] Public read APIs (services, stylists, availability)
 - [x] Public booking creation API with DB overlap protection
-- [x] Unit tests (100) + 7 integration tests (including the concurrency guard)
+- [x] Unit tests (112) + 9 integration tests (including the concurrency guard)
 - [x] Playwright E2E (4 journeys) against a disposable database
 - [x] Public booking UI (`/book/[slug]`)
 - [x] Manage booking flow (`/b/[token]`, cancel/reschedule with 24h cutoff)
-- [x] Staff auth/dashboard (session login, protected `/dashboard`, role-filtered bookings, mark completed/no-show)
+- [x] Staff auth/dashboard (session login, protected `/dashboard`, role-filtered bookings)
+- [x] Start / complete / no-show bookings, time-guarded so future appointments can't be actioned
 - [x] Week calendar dashboard view (FR-12)
+- [x] "Any stylist" option in the booking flow (FR-11)
 - [x] Confirmation email integration (Resend; configure env vars in Vercel)
 - [x] Empty, loading, and error states across public and staff pages
 - [x] Screenshots and architecture notes in the README
@@ -28,15 +30,21 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 
 ## Screenshots
 
-Empty, loading, and error states across the public and staff surfaces:
+Public booking flow, including the "Any stylist" option and the assigned stylist on the confirmation:
 
-![Staff dashboard with an empty week](docs/screenshots/dashboard-empty-week.png)
+![Booking flow with Any stylist selected](docs/screenshots/booking-any-stylist.png)
+
+![Booking confirmation naming the assigned stylist](docs/screenshots/booking-confirmed.png)
+
+Staff week calendar with status actions, including an appointment underway and one starting soon:
+
+![Staff week dashboard with live status actions](docs/screenshots/dashboard-week.png)
+
+Failure states are explicit rather than raw errors:
 
 ![Branded 404 page for unknown routes](docs/screenshots/404-not-found.png)
 
 ![Friendly invalid manage link state](docs/screenshots/manage-link-invalid.png)
-
-![Booking page error state with retry](docs/screenshots/booking-salon-load-error.png)
 
 ## Architecture
 
@@ -54,6 +62,7 @@ Empty, loading, and error states across the public and staff surfaces:
 | Users | Customer (no account), Stylist, Owner |
 | Stack | Next.js + TypeScript, Postgres, Prisma, Tailwind, Vercel |
 | Hard parts | Slot generation, DST / time zones, double-booking prevention, token links |
+| Performance | Availability API: 29ms median locally (10 runs, "Any stylist", 3 stylists; 46ms worst) |
 | Out of scope | Payments, multi-tenant signup, SMS, recurring bookings |
 
 ## Docs
@@ -65,6 +74,14 @@ Empty, loading, and error states across the public and staff surfaces:
 - [Decision log](docs/DECISIONS.md) — durable build/operational choices
 - [Interview notes](docs/INTERVIEW-NOTES.md) — talking points and demo script
 - [DevOps capstone](docs/DEVOPS-CAPSTONE.md) — optional extension on top of this app
+
+## Known limitations / future work
+
+- **Email is best-effort.** Sends happen after the booking commits and have no outbox or retry, so a provider outage leaves a booking without a confirmation. Customers and staff also cannot opt out of notifications yet.
+- **The dashboard manages bookings, not the catalogue.** Services, stylists, weekly availability, and time off each have their own page; booking notes are read-only in the dashboard.
+- **`PENDING` is reserved.** It exists in the `BookingStatus` enum for a future approval flow, but no code path creates it today.
+- **Not built:** `.ics` download (FR-17), weekly booking count (FR-18), CI/CD, analytics, and more Playwright journeys. The four E2E journeys cover auth, book/cancel, and reschedule; new rules are covered by unit and integration tests instead.
+- **One salon per deployment.** There is no self-serve tenant signup or multi-business dashboard.
 
 ## How to track progress
 
@@ -124,7 +141,7 @@ If `ERROR_WEBHOOK_URL` is unset, reports stay in the Vercel function log. Moving
 ```bash
 npm run typecheck        # TypeScript
 npm test                 # Unit tests (tests/unit)
-npm run test:integration # Resets TEST_DATABASE_URL, then runs 7 integration tests
+npm run test:integration # Resets TEST_DATABASE_URL, then runs 9 integration tests
 npm run test:e2e         # Playwright journeys; requires E2E_DATABASE_URL
 npm run build            # Production build
 npm run smoke            # defaults to http://localhost:3000

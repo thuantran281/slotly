@@ -11,6 +11,7 @@ import {
   todayInZone,
 } from "@/lib/day-range";
 import type { SessionUser } from "@/lib/auth";
+import { EARLY_STATUS_GRACE_MIN } from "@/lib/booking-rules";
 import { getJson, toErrorMessage } from "@/lib/api-error";
 import { EmptyState, ErrorState, LoadingBlock } from "@/components/feedback";
 
@@ -67,6 +68,12 @@ export function DashboardClient({
     startOfWeekDay(todayInZone(timeZone)),
   );
   const [view, setView] = useState<View>("list");
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const days = useMemo(
     () =>
@@ -111,6 +118,15 @@ export function DashboardClient({
     } catch (e: unknown) {
       setError(toErrorMessage(e, "Update failed"));
     }
+  }
+
+  function statusTiming(startsAt: string) {
+    const startMs = new Date(startsAt).getTime();
+    const graceMs = EARLY_STATUS_GRACE_MIN * 60_000;
+    return {
+      canStart: nowMs >= startMs - graceMs,
+      canNoShow: nowMs >= startMs,
+    };
   }
 
   async function logout() {
@@ -274,37 +290,42 @@ export function DashboardClient({
                   <tr><td className="px-4 py-6" colSpan={6}><LoadingBlock label="Loading bookings" rows={4} /></td></tr>
                 ) : bookings.length === 0 ? (
                   <tr><td className="px-4 py-4" colSpan={6}>{emptyState}</td></tr>
-                ) : bookings.map((b) => (
-                  <tr key={b.id} className="border-t border-zinc-100 align-top">
-                    <td className="px-4 py-3">{fmt(b.startsAt, timeZone)}</td>
-                    <td className="px-4 py-3">
-                      <div className="font-medium">{b.customer.name}</div>
-                      <div className="text-zinc-500">{b.customer.email}</div>
-                      {b.notes && (
-                        <div className="mt-2 max-w-xs whitespace-pre-line break-words rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900 ring-1 ring-amber-200">
-                          <span className="font-semibold">Note: </span>
-                          {b.notes}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">{b.service.name}</td>
-                    <td className="px-4 py-3"><span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: b.stylist.color }} />{b.stylist.name}</span></td>
-                    <td className="px-4 py-3">{b.status}</td>
-                    <td className="px-4 py-3">
-                      {b.status === "CONFIRMED" ? (
-                        <div className="flex gap-2">
-                          <button onClick={() => void setBookingStatus(b.id, "IN_PROGRESS")} className="rounded-md border border-zinc-300 px-2 py-1 text-xs">Start</button>
-                          <button onClick={() => void setBookingStatus(b.id, "NO_SHOW")} className="rounded-md border border-zinc-300 px-2 py-1 text-xs">No-show</button>
-                        </div>
-                      ) : b.status === "IN_PROGRESS" ? (
-                        <div className="flex gap-2">
-                          <button onClick={() => void setBookingStatus(b.id, "COMPLETED")} className="rounded-md border border-zinc-300 px-2 py-1 text-xs">Complete</button>
-                          <button onClick={() => void setBookingStatus(b.id, "NO_SHOW")} className="rounded-md border border-zinc-300 px-2 py-1 text-xs">No-show</button>
-                        </div>
-                      ) : <span className="text-zinc-400">—</span>}
-                    </td>
-                  </tr>
-                ))}
+                ) : bookings.map((b) => {
+                  const timing = statusTiming(b.startsAt);
+                  return (
+                    <tr key={b.id} className="border-t border-zinc-100 align-top">
+                      <td className="px-4 py-3">{fmt(b.startsAt, timeZone)}</td>
+                      <td className="px-4 py-3">
+                        <div className="font-medium">{b.customer.name}</div>
+                        <div className="text-zinc-500">{b.customer.email}</div>
+                        {b.notes && (
+                          <div className="mt-2 max-w-xs whitespace-pre-line break-words rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900 ring-1 ring-amber-200">
+                            <span className="font-semibold">Note: </span>
+                            {b.notes}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">{b.service.name}</td>
+                      <td className="px-4 py-3"><span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: b.stylist.color }} />{b.stylist.name}</span></td>
+                      <td className="px-4 py-3">{b.status}</td>
+                      <td className="px-4 py-3">
+                        {b.status === "CONFIRMED" && timing.canStart ? (
+                          <div className="flex gap-2">
+                            <button onClick={() => void setBookingStatus(b.id, "IN_PROGRESS")} className="rounded-md border border-zinc-300 px-2 py-1 text-xs">Start</button>
+                            {timing.canNoShow && (
+                              <button onClick={() => void setBookingStatus(b.id, "NO_SHOW")} className="rounded-md border border-zinc-300 px-2 py-1 text-xs">No-show</button>
+                            )}
+                          </div>
+                        ) : b.status === "IN_PROGRESS" ? (
+                          <div className="flex gap-2">
+                            <button onClick={() => void setBookingStatus(b.id, "COMPLETED")} className="rounded-md border border-zinc-300 px-2 py-1 text-xs">Complete</button>
+                            <button onClick={() => void setBookingStatus(b.id, "NO_SHOW")} className="rounded-md border border-zinc-300 px-2 py-1 text-xs">No-show</button>
+                          </div>
+                        ) : <span className="text-zinc-400" title={b.status === "CONFIRMED" ? `Actions unlock ${EARLY_STATUS_GRACE_MIN} min before the start` : undefined}>—</span>}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -332,40 +353,45 @@ export function DashboardClient({
                       <div className="space-y-2 p-2">
                         {dayBookings.length === 0 ? (
                           <div className="px-1 py-2 text-xs text-zinc-400">No bookings</div>
-                        ) : dayBookings.map((b) => (
-                          <div key={b.id} className="rounded-lg border border-zinc-200 bg-white p-2 text-xs shadow-sm">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-medium text-zinc-800">{fmtTime(b.startsAt, timeZone)}</span>
-                              <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ${STATUS_STYLES[b.status]}`}>{b.status}</span>
-                            </div>
-                            <div className="mt-1 font-medium text-zinc-900">{b.customer.name}</div>
-                            <div className="text-zinc-600">{b.service.name}</div>
-                            {b.notes && (
-                              <p
-                                className="mt-1 line-clamp-3 whitespace-pre-line break-words rounded bg-amber-50 px-1.5 py-1 text-[11px] text-amber-900 ring-1 ring-amber-200"
-                                title={b.notes}
-                              >
-                                {b.notes}
-                              </p>
-                            )}
-                            <div className="mt-1 inline-flex items-center gap-1 text-zinc-600">
-                              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: b.stylist.color }} />
-                              {b.stylist.name}
-                            </div>
-                            {b.status === "CONFIRMED" && (
-                              <div className="mt-2 flex flex-wrap gap-1">
-                                <button onClick={() => void setBookingStatus(b.id, "IN_PROGRESS")} className="whitespace-nowrap rounded border border-zinc-300 px-1.5 py-0.5">Start</button>
-                                <button onClick={() => void setBookingStatus(b.id, "NO_SHOW")} className="whitespace-nowrap rounded border border-zinc-300 px-1.5 py-0.5">No-show</button>
+                        ) : dayBookings.map((b) => {
+                          const timing = statusTiming(b.startsAt);
+                          return (
+                            <div key={b.id} className="rounded-lg border border-zinc-200 bg-white p-2 text-xs shadow-sm">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-medium text-zinc-800">{fmtTime(b.startsAt, timeZone)}</span>
+                                <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ${STATUS_STYLES[b.status]}`}>{b.status}</span>
                               </div>
-                            )}
-                            {b.status === "IN_PROGRESS" && (
-                              <div className="mt-2 flex flex-wrap gap-1">
-                                <button onClick={() => void setBookingStatus(b.id, "COMPLETED")} className="whitespace-nowrap rounded border border-zinc-300 px-1.5 py-0.5">Complete</button>
-                                <button onClick={() => void setBookingStatus(b.id, "NO_SHOW")} className="whitespace-nowrap rounded border border-zinc-300 px-1.5 py-0.5">No-show</button>
+                              <div className="mt-1 font-medium text-zinc-900">{b.customer.name}</div>
+                              <div className="text-zinc-600">{b.service.name}</div>
+                              {b.notes && (
+                                <p
+                                  className="mt-1 line-clamp-3 whitespace-pre-line break-words rounded bg-amber-50 px-1.5 py-1 text-[11px] text-amber-900 ring-1 ring-amber-200"
+                                  title={b.notes}
+                                >
+                                  {b.notes}
+                                </p>
+                              )}
+                              <div className="mt-1 inline-flex items-center gap-1 text-zinc-600">
+                                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: b.stylist.color }} />
+                                {b.stylist.name}
                               </div>
-                            )}
-                          </div>
-                        ))}
+                              {b.status === "CONFIRMED" && timing.canStart && (
+                                <div className="mt-2 flex flex-wrap gap-1">
+                                  <button onClick={() => void setBookingStatus(b.id, "IN_PROGRESS")} className="whitespace-nowrap rounded border border-zinc-300 px-1.5 py-0.5">Start</button>
+                                  {timing.canNoShow && (
+                                    <button onClick={() => void setBookingStatus(b.id, "NO_SHOW")} className="whitespace-nowrap rounded border border-zinc-300 px-1.5 py-0.5">No-show</button>
+                                  )}
+                                </div>
+                              )}
+                              {b.status === "IN_PROGRESS" && (
+                                <div className="mt-2 flex flex-wrap gap-1">
+                                  <button onClick={() => void setBookingStatus(b.id, "COMPLETED")} className="whitespace-nowrap rounded border border-zinc-300 px-1.5 py-0.5">Complete</button>
+                                  <button onClick={() => void setBookingStatus(b.id, "NO_SHOW")} className="whitespace-nowrap rounded border border-zinc-300 px-1.5 py-0.5">No-show</button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   );

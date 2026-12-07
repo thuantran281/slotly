@@ -113,8 +113,9 @@ enum BookingStatus { PENDING CONFIRMED IN_PROGRESS CANCELLED COMPLETED NO_SHOW }
 Notes:
 
 - `blockedUntil` is set in application code as `endsAt + service.bufferAfterMin`.
+- `PENDING` is reserved in the enum for a future approval flow; no code path creates it, so every booking starts as `CONFIRMED`.
 - Only `PENDING`, `CONFIRMED`, and `IN_PROGRESS` block a slot; the others free it.
-- All timestamps are stored in **UTC**. Local time exists only at the UI/API edge.
+- All timestamps are stored in **UTC**. Local time exists only at the UI/API edge, and the UI renders in the business's zone.
 
 ---
 
@@ -129,7 +130,7 @@ ALTER TABLE "Booking"
 ADD CONSTRAINT no_overlap
 EXCLUDE USING gist (
   "stylistId" WITH =,
-  tstzrange("startsAt", "blockedUntil") WITH &&
+  tsrange("startsAt", "blockedUntil", '[)') WITH &&
 ) WHERE (status IN ('PENDING', 'CONFIRMED', 'IN_PROGRESS'));
 ```
 
@@ -142,7 +143,7 @@ Result: two customers submitting the same slot simultaneously → exactly one su
 A pure function, independent of the database, fully unit-testable:
 
 ```text
-getAvailableSlots(stylist, service, dateRange, now, viewerTz):
+getAvailableSlots(stylist, service, dateRange, now, businessTz):
   1. For each day in dateRange:
        - find AvailabilityRules for that weekday
        - generate candidate starts every 15 min:
@@ -153,9 +154,11 @@ getAvailableSlots(stylist, service, dateRange, now, viewerTz):
        - overlap any active Booking               (candidate + duration + buffer  ∩  startsAt→blockedUntil)
        - overlap any TimeOff
        - would spill past endTime                 (duration + buffer must fit)
-  3. Convert UTC → viewer's time zone
+  3. Convert UTC → business time zone (and label it explicitly)
   4. Return ISO strings
 ```
+
+**"Any stylist":** run the same pure engine once per eligible stylist and merge by start time. The booking request re-runs the engine, picks the least-booked free candidate (deterministic id tie-break), and retries the next candidate if the exclusion constraint rejects a concurrent insert.
 
 Rules that force careful thinking (and therefore tests):
 
@@ -172,11 +175,11 @@ Rules that force careful thinking (and therefore tests):
 ```text
 GET  /api/public/[slug]/services
 GET  /api/public/[slug]/stylists?serviceId=...
-GET  /api/public/[slug]/availability?stylistId=&serviceId=&from=&to=&tz=
+GET  /api/public/[slug]/availability?stylistId=&serviceId=&from=&to=&tz=   # stylistId=any aggregates
 POST /api/public/[slug]/bookings              → { customer, stylistId, serviceId, startsAt }
-GET  /api/bookings/[token]                    → booking + allowed actions
-POST /api/bookings/[token]/cancel
-POST /api/bookings/[token]/reschedule         → { startsAt }
+GET  /api/public/bookings/[token]             → booking + allowed actions
+POST /api/public/bookings/[token]/cancel
+POST /api/public/bookings/[token]/reschedule  → { startsAt }
 ```
 
 ### Staff (auth)
@@ -186,8 +189,8 @@ GET/POST/PATCH  /api/services
 GET/POST/PATCH  /api/stylists
 GET/PUT         /api/stylists/[id]/availability
 POST            /api/stylists/[id]/time-off
-GET             /api/bookings?from=&to=&stylistId=&status=
-PATCH           /api/bookings/[id]            → status: completed | no_show
+GET             /api/staff/bookings?from=&to=&stylistId=&status=
+PATCH           /api/staff/bookings/[id]       → status: in_progress | completed | no_show
 ```
 
 ### Availability response
@@ -205,8 +208,7 @@ PATCH           /api/bookings/[id]            → status: completed | no_show
 
 | Route | Purpose |
 |---|---|
-| `/fade-and-co` | Pick service → stylist (or "any") → date → slot |
-| `/fade-and-co/book/confirm` | Name, email, phone → confirm |
+| `/book/[slug]` | Pick service → stylist (or "Any stylist") → date → slot → details |
 | `/b/[token]` | "Your appointment" — cancel / reschedule within cutoff |
 | `/login` | Staff login |
 | `/dashboard` | Week calendar, booking list, filters |
@@ -257,7 +259,7 @@ Each is a project of its own. Stating that you scoped them out on purpose is a p
 
 | Decision | Choice | Why |
 |---|---|---|
-| Auth | Managed provider (Clerk / Auth.js + provider) | Avoid building password security from scratch |
+| Auth | Custom JWT sessions + bcrypt hashes (see `DECISIONS.md` D-05) | Keeps phase 1 on free tiers and dependency-light; the trade-off is owning password/session security |
 | Architecture | Modular monolith | One codebase, clear modules; no premature services |
 | Conflict safety | Postgres exclusion constraint | Correct under concurrency; not a UI-only guard |
 | Time handling | Store UTC, IANA zones at edges | DST-safe; testable |

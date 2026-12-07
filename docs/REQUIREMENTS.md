@@ -35,7 +35,7 @@ Keep it short on purpose. No UML, no 40-page SRS. Every requirement has a testab
 | FR-01 | A customer can book without an account: service → stylist → date → slot → name/email/phone | a full booking completes on the live site |
 | FR-02 | Slots are generated from weekly availability, service duration, buffer, lead time, and max advance | the slot engine returns correct slots for a normal day |
 | FR-03 | Overlapping bookings are rejected at the database level | two parallel requests to the same slot → one `201`, one `409` |
-| FR-04 | All timestamps are stored in UTC and rendered in the viewer's IANA time zone | DST spring-forward and fall-back unit tests pass |
+| FR-04 | All timestamps are stored in UTC and rendered in the business's IANA time zone | DST spring-forward and fall-back unit tests pass; the booking page labels the zone it shows |
 | FR-05 | A confirmation email with a manage link is sent on booking | the link opens the correct booking (logged in dev) |
 | FR-06 | A customer can view, cancel, and reschedule via the token link, with a 24h cutoff | cancel inside 24h is rejected server-side; outside works |
 | FR-07 | Staff log in with two roles: `OWNER` and `STYLIST` | a stylist cannot reach owner routes |
@@ -86,7 +86,8 @@ These are the rules that make this more than CRUD. They live in pure functions u
 | BR-09 | Transitions: `PENDING → CONFIRMED / CANCELLED`, `CONFIRMED → IN_PROGRESS / CANCELLED / COMPLETED / NO_SHOW`, `IN_PROGRESS → COMPLETED / NO_SHOW`; terminal states can't be reopened; cancelling frees the slot | `lib/booking-rules.ts` |
 | BR-10 | A stylist may view/change only their own bookings and availability; owner may view all | server permission checks |
 | BR-11 | Each booking has a unique unguessable token granting manage rights for that booking only | server |
-| BR-12 | "Any stylist" aggregates distinct free slots across assigned stylists (Should) | `lib/slots.ts` |
+| BR-12 | "Any stylist" aggregates distinct free slots across assigned stylists and books the least-loaded free one (Should) | `lib/slots.ts` + `server/bookings.ts` |
+| BR-13 | Status actions are time-guarded: start/complete unlock 15 min before the start, no-show only at/after it | `lib/booking-rules.ts` + server |
 
 **Rule of thumb:** if a React component contains an `if` about booking validity, that rule is in the wrong place.
 

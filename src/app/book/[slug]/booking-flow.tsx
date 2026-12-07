@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { dayRangeInZone, resolveTimeZone, todayInZone } from "@/lib/day-range";
+import { ANY_STYLIST_ID } from "@/lib/booking-rules";
 import { getJson, toErrorMessage } from "@/lib/api-error";
 import { EmptyState, ErrorState, LoadingBlock } from "@/components/feedback";
 
@@ -29,6 +30,7 @@ type BookingResult = {
     cancelToken: string;
     managePath: string;
   };
+  stylist: { id: string; name: string };
 };
 
 function formatPrice(cents: number) {
@@ -81,10 +83,6 @@ export function BookingFlow({ slug }: { slug: string }) {
   const selectedService = useMemo(
     () => services.find((s) => s.id === serviceId) ?? null,
     [services, serviceId],
-  );
-  const selectedStylist = useMemo(
-    () => stylists.find((s) => s.id === stylistId) ?? null,
-    [stylists, stylistId],
   );
 
   useEffect(() => {
@@ -221,7 +219,7 @@ export function BookingFlow({ slug }: { slug: string }) {
           </p>
           <h1 className="mt-3 text-3xl font-bold tracking-tight">You're booked</h1>
           <p className="mt-3 text-zinc-600">
-            {selectedService?.name} with {selectedStylist?.name} on{" "}
+            {selectedService?.name} with {result.stylist.name} on{" "}
             {formatSlot(result.booking.startsAt, slotsTz)}.
           </p>
           <div className="mt-6 rounded-xl bg-zinc-50 p-4 text-sm text-zinc-700">
@@ -343,6 +341,21 @@ export function BookingFlow({ slug }: { slug: string }) {
               </div>
             ) : (
               <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <button
+                  type="button"
+                  onClick={() => setStylistId(ANY_STYLIST_ID)}
+                  className={`rounded-xl border p-4 text-left transition ${
+                    stylistId === ANY_STYLIST_ID
+                      ? "border-rose-500 bg-rose-50"
+                      : "border-zinc-200 hover:border-zinc-300"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="inline-block h-3 w-3 rounded-full bg-zinc-400" />
+                    <span className="font-medium">Any stylist</span>
+                  </div>
+                  <div className="mt-1 text-xs text-zinc-500">First available</div>
+                </button>
                 {stylists.map((stylist) => {
                   const active = stylist.id === stylistId;
                   return (

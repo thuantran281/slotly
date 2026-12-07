@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DateTime } from "luxon";
-import { getAvailableSlots, type SlotQuery } from "../../src/lib/slots";
+import { getAvailableSlots, mergeSlots, type SlotQuery } from "../../src/lib/slots";
 
 const TZ = "America/New_York";
 const EARLY_NOW = DateTime.fromISO("2026-03-01T00:00", { zone: TZ }).toJSDate();
@@ -143,5 +143,34 @@ describe("getAvailableSlots", () => {
     const times = slots.map((slot) => slot.startsAt.getTime());
 
     expect([...times].sort((a, b) => a - b)).toEqual(times);
+  });
+});
+
+describe("mergeSlots", () => {
+  function slotAt(iso: string) {
+    const startsAt = new Date(iso);
+    return {
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + 30 * 60_000),
+      blockedUntil: new Date(startsAt.getTime() + 40 * 60_000),
+      localStart: iso,
+    };
+  }
+
+  it("dedupes shared start times and keeps one entry per instant", () => {
+    const merged = mergeSlots([
+      [slotAt("2026-03-02T14:00:00.000Z"), slotAt("2026-03-02T15:00:00.000Z")],
+      [slotAt("2026-03-02T15:00:00.000Z"), slotAt("2026-03-02T16:00:00.000Z")],
+    ]);
+
+    expect(merged.map((slot) => slot.startsAt.toISOString())).toEqual([
+      "2026-03-02T14:00:00.000Z",
+      "2026-03-02T15:00:00.000Z",
+      "2026-03-02T16:00:00.000Z",
+    ]);
+  });
+
+  it("returns an empty list when no stylist has a slot", () => {
+    expect(mergeSlots([[], []])).toEqual([]);
   });
 });

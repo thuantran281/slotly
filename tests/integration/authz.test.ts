@@ -112,10 +112,20 @@ describeIntegration("staff authz and owner CRUD (integration)", () => {
   });
 
   it("allows owner to start and complete a booking", async () => {
-    const started = await updateStaffBookingStatus({ ...owner, role: "OWNER" }, bookingMaya.id, "IN_PROGRESS");
+    // The fixture is in the future relative to the test run, so inject a clock
+    // after the appointment start to exercise the time guard deterministically.
+    const afterStart = new Date("2027-01-01T00:00:00.000Z");
+    const started = await updateStaffBookingStatus({ ...owner, role: "OWNER" }, bookingMaya.id, "IN_PROGRESS", afterStart);
     expect(started.status).toBe("IN_PROGRESS");
 
-    const completed = await updateStaffBookingStatus({ ...owner, role: "OWNER" }, bookingMaya.id, "COMPLETED");
+    const completed = await updateStaffBookingStatus({ ...owner, role: "OWNER" }, bookingMaya.id, "COMPLETED", afterStart);
     expect(completed.status).toBe("COMPLETED");
+  });
+
+  it("rejects status changes before the appointment starts", async () => {
+    const beforeStart = new Date("2026-12-07T00:00:00.000Z");
+    await expect(
+      updateStaffBookingStatus({ ...owner, role: "OWNER" }, bookingJordan.id, "IN_PROGRESS", beforeStart),
+    ).rejects.toMatchObject({ status: 409 });
   });
 });

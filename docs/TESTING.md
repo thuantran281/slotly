@@ -10,8 +10,8 @@ This is a deliberate, small suite. No snapshot tests, no visual regression, no m
 
 | Type | Need | Tool | Scope | Target count |
 |---|---|---|---|---|
-| **Unit** | **Must** | Vitest | Pure rules in `src/lib/` | 100 tests |
-| **Integration** | **Must** | Vitest + test Postgres | Server functions, DB constraint, permissions | 7 tests |
+| **Unit** | **Must** | Vitest | Pure rules in `src/lib/` | 112 tests |
+| **Integration** | **Must** | Vitest + test Postgres | Server functions, DB constraint, permissions | 9 tests |
 | **End-to-end** | **Must (limited)** | Playwright | 2–4 critical user journeys | 4 tests |
 | **Smoke** | **Nice, trivial** | script / Playwright | Deployed URL responds | 2 checks |
 | **Performance** | **Manual only** | stopwatch / browser devtools | One latency measurement | 1 number in README |
@@ -34,7 +34,7 @@ Fast, no database, no network. These test the business rules from `REQUIREMENTS.
 6. Respects the 60-day advance window
 7. **DST spring-forward:** skips nonexistent 02:00–03:00 local times
 8. **DST fall-back:** repeated 01:00 doesn't produce duplicate instants
-9. Converts UTC instants into the viewer's IANA zone correctly
+9. Converts UTC instants into the business IANA zone correctly
 10. Unknown/invalid time zone falls back to the business zone
 11. Service not assigned to the stylist produces no slots
 12. "Any stylist" merges and de-duplicates slots
@@ -46,6 +46,7 @@ Fast, no database, no network. These test the business rules from `REQUIREMENTS.
 15. `CONFIRMED → IN_PROGRESS / CANCELLED / COMPLETED / NO_SHOW` allowed; `IN_PROGRESS → COMPLETED / NO_SHOW` allowed
 16. Terminal states cannot be reopened
 17. Price is taken from `Service`, ignoring any client-supplied value
+18. Status actions are time-guarded: start/complete unlock 15 minutes before the start, no-show only at/after it
 
 ### `rate-limit.test.ts`
 
@@ -81,13 +82,15 @@ Pass `now` into the pure functions instead of calling `Date.now()` inside them. 
 
 Use a **separate test database** (`TEST_DATABASE_URL`) — a local Postgres or a free Neon branch. Create the empty database first (for example `createdb slotly_test`), then point `TEST_DATABASE_URL` at it; the setup owns everything inside the `public` schema. The integration Vitest config runs a `globalSetup` that drops the `public` schema, reapplies every migration through the same guarded migrator Playwright uses, and then runs the suite, so no separate prepare command is needed. It uses `prisma db execute --url` rather than `prisma migrate deploy` because `.env` points at the production branch. A remote test target is still refused unless `SEED_ALLOW_DESTRUCTIVE=1` is set. No Testcontainers; that's unnecessary complexity here.
 
-1. Creating a booking persists it and returns a manage token
-2. **Two concurrent creates for the same slot → one success, one `409`** (BR-03, the most important test in the project)
-3. Creating time off makes the affected slots disappear from availability
-4. Cancelling a booking makes its slot reappear
-5. A `STYLIST` cannot modify another stylist's booking (BR-10)
-6. Booking with an unassigned service is rejected (BR-06)
-7. Fresh migration succeeds and the exclusion constraint exists
+1. Valid staff credentials create a session; a wrong password is rejected
+2. A signed session token round-trips with the expected role
+3. Staff booking listing is scoped by role (stylist sees only their own)
+4. A `STYLIST` cannot modify another stylist's booking (BR-10)
+5. The owner can start and complete a booking
+6. Status changes are rejected before the appointment starts (BR-13)
+7. Creating a booking persists it and returns a manage token
+8. "Any stylist" aggregates slots and assigns a free stylist (FR-11, BR-12)
+9. **Two concurrent creates for the same slot → one success, one `409`** (BR-03, the most important test in the project)
 
 ---
 
@@ -163,10 +166,10 @@ CI can run `npm test` on pull requests later. In phase 1, running locally is eno
 
 ## 9. Definition of done
 
-- [x] Unit tests pass, covering every Must business rule (100 passing, including DST, business-zone day ranges, rate limiting, the seed guard, security headers, error-report scrubbing, and the health probe)
-- [x] 7 integration tests pass, including the concurrent-booking test
+- [x] Unit tests pass, covering every Must business rule (112 passing, including DST, business-zone day ranges, rate limiting, the seed guard, security headers, error-report scrubbing, and the health probe)
+- [x] 9 integration tests pass, including the concurrent-booking test
 - [x] 4 Playwright journeys pass (auth guard, owner sign-in/out, booking + cancel, reschedule)
 - [x] Smoke check passes on the live URL
-- [ ] One measured availability latency recorded in the README
+- [x] One measured availability latency recorded in the README (29ms median locally, "Any stylist", 3 stylists)
 
 If all of these are true, testing is done. More tests at this stage are scope creep.

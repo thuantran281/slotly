@@ -36,15 +36,18 @@ describeIntegration("public booking creation (integration)", () => {
 
   let business: { id: string; slug: string };
   let stylist: { id: string };
+  let stylistTwo: { id: string };
   let service: { id: string; durationMin: number; bufferAfterMin: number };
   let rule: { weekday: number; startTime: string; endTime: string };
   let getAvailableSlots: typeof import("../../src/lib/slots").getAvailableSlots;
   let createPublicBooking: typeof import("../../src/server/bookings").createPublicBooking;
+  let getAvailability: typeof import("../../src/server/availability").getAvailability;
 
   beforeAll(async () => {
     process.env.DATABASE_URL = TEST_DATABASE_URL;
     ({ getAvailableSlots } = await import("../../src/lib/slots"));
     ({ createPublicBooking } = await import("../../src/server/bookings"));
+    ({ getAvailability } = await import("../../src/server/availability"));
     await resetDb(prisma);
 
     business = await prisma.business.create({
@@ -54,6 +57,11 @@ describeIntegration("public booking creation (integration)", () => {
 
     stylist = await prisma.stylist.create({
       data: { businessId: business.id, name: "Taylor", color: "#111827" },
+      select: { id: true },
+    });
+
+    stylistTwo = await prisma.stylist.create({
+      data: { businessId: business.id, name: "Riley", color: "#2563eb" },
       select: { id: true },
     });
 
@@ -68,13 +76,20 @@ describeIntegration("public booking creation (integration)", () => {
       select: { id: true, durationMin: true, bufferAfterMin: true },
     });
 
-    await prisma.stylistService.create({
-      data: { stylistId: stylist.id, serviceId: service.id },
+    await prisma.stylistService.createMany({
+      data: [
+        { stylistId: stylist.id, serviceId: service.id },
+        { stylistId: stylistTwo.id, serviceId: service.id },
+      ],
     });
 
     rule = await prisma.availabilityRule.create({
       data: { stylistId: stylist.id, weekday: 1, startTime: "09:00", endTime: "17:00" },
       select: { weekday: true, startTime: true, endTime: true },
+    });
+
+    await prisma.availabilityRule.create({
+      data: { stylistId: stylistTwo.id, weekday: 1, startTime: "09:00", endTime: "17:00" },
     });
   });
 
@@ -134,6 +149,53 @@ describeIntegration("public booking creation (integration)", () => {
     expect(stored).not.toBeNull();
     expect(stored?.customer.email).toBe("test.customer@example.com");
     expect(stored?.notes).toBe("integration test");
+  });
+
+  it("aggregates slots and assigns a free stylist when 'any' is requested", async () => {
+    const day = "2026-12-21"; // Monday
+    const now = DateTime.fromISO(`${day}T08:00:00`, { zone: TZ }).toJSDate();
+    const from = DateTime.fromISO(day, { zone: TZ }).startOf("day").toJSDate();
+    const to = DateTime.fromISO(day, { zone: TZ }).plus({ days: 1 }).startOf("day").toJSDate();
+    const target = DateTime.fromISO(`${day}T10:00:00`, { zone: TZ }).toJSDate();
+
+    // Taylor takes 10:00, so the aggregated list must still offer it via Riley.
+    await createPublicBooking(
+      business.slug,
+      {
+        stylistId: stylist.id,
+        serviceId: service.id,
+        startsAt: target,
+        customer: { name: "First", email: "first.any@example.com", phone: undefined },
+        notes: undefined,
+      },
+      now,
+    );
+
+    const availability = await getAvailability({
+      slug: business.slug,
+      stylistId: "any",
+      serviceId: service.id,
+      from,
+      to,
+      now,
+    });
+    expect(availability?.slots).toContain(target.toISOString());
+
+    const result = await createPublicBooking(
+      business.slug,
+      {
+        stylistId: "any",
+        serviceId: service.id,
+        startsAt: target,
+        customer: { name: "Second", email: "second.any@example.com", phone: undefined },
+        notes: undefined,
+      },
+      now,
+    );
+
+    expect(result.stylist.id).toBe(stylistTwo.id);
+    expect(result.stylist.name).toBe("Riley");
+    expect(result.booking.startsAt).toBe(target.toISOString());
   });
 
   it("rejects two parallel creates for the same slot with one 201-equivalent and one 409", async () => {

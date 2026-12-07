@@ -46,6 +46,23 @@ export interface Slot {
   localStart: string;
 }
 
+/**
+ * Merge slot lists from several stylists into one list keyed by start time.
+ * Ends and buffers are service-derived, so the first slot for a given start wins.
+ */
+export function mergeSlots(slotLists: Slot[][]): Slot[] {
+  const byStart = new Map<number, Slot>();
+  for (const slots of slotLists) {
+    for (const slot of slots) {
+      const key = slot.startsAt.getTime();
+      if (!byStart.has(key)) byStart.set(key, slot);
+    }
+  }
+  return [...byStart.values()].sort(
+    (a, b) => a.startsAt.getTime() - b.startsAt.getTime(),
+  );
+}
+
 const DEFAULTS = {
   leadTimeMin: 120,
   maxAdvanceDays: 60,

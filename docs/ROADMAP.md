@@ -62,7 +62,8 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 - [x] Enforce the cancellation cutoff (24h) server-side
 - [x] Dashboard booking list with week/status/stylist filters
 - [x] Week calendar view in dashboard (FR-12)
-- [x] Mark `IN_PROGRESS` / `COMPLETED` / `NO_SHOW`
+- [x] "Any stylist" option in the booking flow (FR-11)
+- [x] Mark `IN_PROGRESS` / `COMPLETED` / `NO_SHOW`, time-guarded so future appointments can't be started or no-showed
 - [x] Role checks: stylist sees only own schedule; owner sees all (server-enforced)
 
 **Done when:** cancel inside 24h is rejected, outside 24h works, and a stylist cannot edit another stylist's time off.
@@ -75,7 +76,7 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 - [x] Empty states, loading states, error messages
 - [x] Seed data that makes the demo look real
 - [x] Playwright test: public booking end to end
-- [ ] README: architecture sketch, decisions, screenshots, live link
+- [x] README: architecture sketch, decisions, screenshots, live link
 - [x] Final deploy + HTTP smoke test (fresh-browser pass still pending)
 
 **Done when:** a stranger can book on the live site in under 60 seconds.
@@ -119,6 +120,9 @@ Add one row per week (or per meaningful session).
 | 2026-12-06 | Refactor: shared API error handling via `src/server/api-error.ts` (`isApiError` + `apiErrorResponse`); every API route catch block now delegates to it, removing duplicated `instanceof` chains and the per-handler fallback | Behavior preserved (4xx pass through, unexpected log + 500); staff bookings `status` filter now parses via `parseStatus` instead of `as any` | Next refactor candidate: shared client-side fetch error handling; remaining `any`s in tests and a few client components |
 | 2026-12-07 | Refactor: shared client API error handling via `src/lib/api-error.ts` (`ApiError`, `getJson`, `toErrorMessage`); booking flow, manage booking, login, and staff dashboard clients now fetch through `getJson` instead of inline `res.ok` checks | Behavior preserved via fallbacks and error states; availability client also dropped its last `any` | Remaining `any`s in integration test fixtures; then shared date/number formatters |
 | 2026-12-07 | `IN_PROGRESS` booking status: staff can start a confirmed appointment, then complete or no-show it; active-slot queries and the DB exclusion constraint include it, and the seed marks currently-running demo appointments as in progress | `IN_PROGRESS` blocks the slot but cannot be cancelled; customers still cannot modify a started booking |
+| 2026-12-07 | Status actions are time-guarded: `Start`/`Complete` unlock 15 minutes before the start, `No-show` only at/after it, enforced on the server and reflected in the dashboard | Seeded future appointments correctly show no actions until their time; the guard uses server time |
+| 2026-12-07 | FR-11 "Any stylist": availability merges distinct free starts across eligible stylists, and booking assigns the least-loaded free stylist inside the transaction, retrying another candidate if the exclusion constraint rejects a concurrent insert | The assigned stylist is returned in the booking response and shown on the confirmation page; reschedule keeps the existing stylist |
+| 2026-12-07 | Final README/docs pass: current test counts, feature list, architecture notes, known limitations/future work, refreshed product screenshots, and a measured availability latency | Coulds (`.ics`, weekly count) and the email outbox are documented as future work rather than built |
 | | | |
 | | | |
 | | | |

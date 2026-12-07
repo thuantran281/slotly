@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bookingPriceCents,
+  canChangeStatusNow,
   canModifyBooking,
   canTransition,
   isActiveStatus,
@@ -47,5 +48,18 @@ describe("booking rules", () => {
 
   it("derives price from the service record", () => {
     expect(bookingPriceCents({ priceCents: 3500 })).toBe(3500);
+  });
+
+  it("only allows status actions around the appointment time", () => {
+    const startsAt = new Date("2026-03-02T15:00:00.000Z");
+    const beforeGrace = new Date("2026-03-02T14:44:00.000Z");
+    const insideGrace = new Date("2026-03-02T14:46:00.000Z");
+    const atStart = new Date("2026-03-02T15:00:00.000Z");
+
+    expect(canChangeStatusNow({ status: "IN_PROGRESS", startsAt, now: beforeGrace })).toBe(false);
+    expect(canChangeStatusNow({ status: "IN_PROGRESS", startsAt, now: insideGrace })).toBe(true);
+    expect(canChangeStatusNow({ status: "COMPLETED", startsAt, now: insideGrace })).toBe(true);
+    expect(canChangeStatusNow({ status: "NO_SHOW", startsAt, now: insideGrace })).toBe(false);
+    expect(canChangeStatusNow({ status: "NO_SHOW", startsAt, now: atStart })).toBe(true);
   });
 });
