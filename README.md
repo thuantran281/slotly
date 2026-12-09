@@ -184,7 +184,7 @@ npm run smoke
 - Integration tests against a disposable Postgres 16 service (`slotly_test`)
 - Production build (`prisma migrate deploy` + `next build`) against a separate `slotly_ci` database
 
-`.github/workflows/dependency-review.yml` fails a pull request that introduces a high-severity vulnerable dependency.
+`.github/workflows/dependency-review.yml` fails a pull request that introduces a high-severity vulnerable dependency. It first probes the repository dependency graph and skips with a warning while the graph is unavailable, so a repository setting cannot turn every pull request red. Once `Settings > Code security > Dependency graph` is on, the gate starts enforcing automatically.
 
 Once the first run is green, add `Verify` and `Dependency review` as required status checks in the `main` ruleset. Both workflows have read-only repository permissions.
 
