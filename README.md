@@ -11,15 +11,16 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] Neon database connected and migrated
 - [x] Public read APIs (services, stylists, availability)
 - [x] Public booking creation API with DB overlap protection
-- [x] Unit tests (112) + 9 integration tests (including the concurrency guard)
+- [x] Unit tests (120) + 15 integration tests (including the concurrency guard)
 - [x] Playwright E2E (4 journeys) against a disposable database
 - [x] Public booking UI (`/book/[slug]`)
 - [x] Manage booking flow (`/b/[token]`, cancel/reschedule with 24h cutoff)
 - [x] Staff auth/dashboard (session login, protected `/dashboard`, role-filtered bookings)
 - [x] Start / complete / no-show bookings, time-guarded so future appointments can't be actioned
-- [x] Week calendar dashboard view (FR-12)
+- [x] Week calendar dashboard view (FR-12) with a bookings-this-week count (FR-18)
 - [x] "Any stylist" option in the booking flow (FR-11)
-- [x] Confirmation email integration (Resend; configure env vars in Vercel)
+- [x] "Add to calendar" `.ics` download for customers (FR-17)
+- [x] Confirmation email integration (Resend) with a durable outbox and retry
 - [x] Empty, loading, and error states across public and staff pages
 - [x] Screenshots and architecture notes in the README
 - [x] MVP deployed
@@ -49,10 +50,11 @@ Failure states are explicit rather than raw errors:
 ## Architecture
 
 - `src/app` — App Router pages and route handlers; server components for reads, thin client components for interactive flows.
-- `src/lib` — pure, framework-free helpers: slot engine, time zones / day ranges, rate limits, auth/JWT utilities.
-- `src/server` — Prisma access, email delivery, error monitoring/reporting.
+- `src/lib` — pure, framework-free helpers: slot engine, time zones / day ranges, rate limits, auth/JWT utilities, iCalendar rendering.
+- `src/server` — Prisma access, the notification outbox, email delivery, error monitoring/reporting.
 - `src/components` — shared UI primitives (loading, empty, error states).
 - Data safety — bookings are inserted inside a transaction guarded by a Postgres exclusion constraint (`no_overlap`) with a `409` mapping for conflicts.
+- Notifications — each booking change writes rendered emails to an `EmailOutbox` row in the same transaction, then delivers them immediately; the cron route retries failures with backoff.
 
 ## Quick facts
 
@@ -77,10 +79,10 @@ Failure states are explicit rather than raw errors:
 
 ## Known limitations / future work
 
-- **Email is best-effort.** Sends happen after the booking commits and have no outbox or retry, so a provider outage leaves a booking without a confirmation. Customers and staff also cannot opt out of notifications yet.
+- **Notifications are best-effort once, then retried.** Bookings and their outbox rows commit together, and failures are retried with backoff, but delivery is at-least-once: a crash mid-send can duplicate a message. Customers and staff still cannot opt out of notifications.
 - **The dashboard manages bookings, not the catalogue.** Services, stylists, weekly availability, and time off each have their own page; booking notes are read-only in the dashboard.
 - **`PENDING` is reserved.** It exists in the `BookingStatus` enum for a future approval flow, but no code path creates it today.
-- **Not built:** `.ics` download (FR-17), weekly booking count (FR-18), CI/CD, analytics, and more Playwright journeys. The four E2E journeys cover auth, book/cancel, and reschedule; new rules are covered by unit and integration tests instead.
+- **Not built:** notification preferences, CI/CD, analytics, and more Playwright journeys. The four E2E journeys cover auth, book/cancel, and reschedule; new rules are covered by unit and integration tests instead.
 - **One salon per deployment.** There is no self-serve tenant signup or multi-business dashboard.
 
 ## How to track progress
@@ -110,15 +112,28 @@ Booking confirmations and staff notifications are sent with Resend. Add these to
 RESEND_API_KEY=re_...
 BOOKING_FROM_EMAIL=bookings@yourdomain.com
 SITE_URL=https://slotly-theta-seven.vercel.app
+CRON_SECRET=replace-with-a-long-random-secret
 ```
 
 `BOOKING_FROM_EMAIL` should be the bare sender address only. The app adds the `Slotly` display name when sending. Use `onboarding@resend.dev` while testing without a verified domain.
 
 `SITE_URL` is server-only; do not add a `NEXT_PUBLIC_` prefix because this value is only needed for emailed links.
 
-Each new booking emails the customer a confirmation with the manage link and emails the business owner plus the assigned stylist (deduped) a summary with the customer's contact details and notes. Cancelling emails the customer a cancellation receipt and links back to the public booking page; rescheduling emails the new time and keeps the manage link. The owner and assigned stylist also receive a short notice whenever a customer cancels or reschedules. All sends are best-effort: the booking is saved even if Resend rejects a message.
+Each new booking emails the customer a confirmation with the manage link and emails the business owner plus the assigned stylist (deduped) a summary with the customer's contact details and notes. Cancelling emails the customer a cancellation receipt and links back to the public booking page; rescheduling emails the new time and keeps the manage link. The owner and assigned stylist also receive a short notice whenever a customer cancels or reschedules. The customer's manage page and confirmation both offer an `.ics` download so the appointment can be added to a calendar.
 
-If email is not configured, local development logs both messages instead. Production logs an error and still creates the booking so a provider outage cannot block the booking flow.
+If email is not configured, local development logs both messages instead. Production reports a configuration error; the booking still succeeds and the outbox keeps the message for when email is fixed.
+
+### Email outbox and retries
+
+Every notification is rendered and written to `EmailOutbox` inside the same transaction as the booking change. After the commit the app tries to deliver it immediately, so the customer normally receives the confirmation within the same request. If Resend fails, the row goes back to `PENDING` with `attempts` incremented and a widening retry gap (1m, 5m, 15m, 1h, 6h) up to six attempts, then `FAILED` for inspection. The error is reported with the booking id but never the recipient address or manage token.
+
+Retries happen in three places:
+
+- immediately after each booking, cancel, or reschedule;
+- whenever the staff dashboard refreshes, as an opportunistic drain;
+- on the daily Vercel Cron call to `/api/cron/email-outbox`, which retries up to 50 rows and prunes sent mail older than 30 days.
+
+`CRON_SECRET` must match the value Vercel uses. Vercel sends it as `Authorization: Bearer <secret>`; without a configured secret the route is closed in production. Vercel Hobby only allows one cron run per day, which is why the dashboard drain exists. Claiming uses `FOR UPDATE SKIP LOCKED`, so overlapping workers do not send the same row concurrently. Delivery is at-least-once, not exactly-once.
 
 ### Error monitoring
 
@@ -141,7 +156,7 @@ If `ERROR_WEBHOOK_URL` is unset, reports stay in the Vercel function log. Moving
 ```bash
 npm run typecheck        # TypeScript
 npm test                 # Unit tests (tests/unit)
-npm run test:integration # Resets TEST_DATABASE_URL, then runs 9 integration tests
+npm run test:integration # Resets TEST_DATABASE_URL, then runs 15 integration tests
 npm run test:e2e         # Playwright journeys; requires E2E_DATABASE_URL
 npm run build            # Production build
 npm run smoke            # defaults to http://localhost:3000

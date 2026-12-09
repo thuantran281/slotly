@@ -1,0 +1,233 @@
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/db";
+import {
+  deliverComposedEmail,
+  type ComposedEmail,
+} from "@/server/email";
+import { reportError } from "@/server/report-error";
+
+/** Emails are retried with a widening gap, then left FAILED for inspection. */
+export const MAX_EMAIL_ATTEMPTS = 6;
+const RETRY_DELAYS_MS = [
+  60_000, // 1 minute
+  5 * 60_000, // 5 minutes
+  15 * 60_000, // 15 minutes
+  60 * 60_000, // 1 hour
+  6 * 60 * 60_000, // 6 hours
+];
+
+/** A claim older than this is treated as a crashed worker and can be retried. */
+const LOCK_TIMEOUT_MS = 10 * 60_000;
+
+const MAX_BATCH = 50;
+
+export function retryDelayMs(attempts: number): number {
+  const index = Math.min(
+    Math.max(attempts - 1, 0),
+    RETRY_DELAYS_MS.length - 1,
+  );
+  return RETRY_DELAYS_MS[index];
+}
+
+type OutboxRow = {
+  kind: string;
+  bookingId: string | null;
+  to: string[];
+  subject: string;
+  text: string;
+};
+
+/**
+ * Converts rendered emails into outbox rows. Messages with no recipients are
+ * dropped: a booking with no owner or stylist email simply has nothing to send.
+ */
+export function outboxRows(emails: ComposedEmail[]): OutboxRow[] {
+  return emails
+    .filter((email) => email.to.length > 0)
+    .map((email) => ({
+      kind: email.kind,
+      bookingId: email.bookingId,
+      to: email.to,
+      subject: email.subject,
+      text: email.text,
+    }));
+}
+
+/**
+ * Writes the emails inside the caller's transaction, so a booking change and
+ * its notifications commit together. Duplicate rows are possible if the caller
+ * retries a transaction; delivery is at-least-once by design.
+ */
+export async function enqueueEmails(
+  db: Prisma.TransactionClient | typeof prisma,
+  emails: ComposedEmail[],
+): Promise<void> {
+  const rows = outboxRows(emails);
+  if (rows.length === 0) return;
+  await db.emailOutbox.createMany({ data: rows });
+}
+
+type ClaimedEmail = OutboxRow & { id: string; attempts: number };
+
+/**
+ * Claims due rows with `SKIP LOCKED`, so overlapping workers never send the
+ * same message at the same time. Rows stuck in PROCESSING are reclaimed once
+ * their lock goes stale.
+ */
+async function claimEmails(
+  limit: number,
+  now: Date,
+  bookingId?: string,
+): Promise<ClaimedEmail[]> {
+  const staleBefore = new Date(now.getTime() - LOCK_TIMEOUT_MS);
+  const bookingFilter = bookingId
+    ? Prisma.sql`AND "bookingId" = ${bookingId}`
+    : Prisma.empty;
+
+  return prisma.$transaction(async (tx) => {
+    const due = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT "id" FROM "EmailOutbox"
+      WHERE (
+        "status" = 'PENDING'
+        OR ("status" = 'PROCESSING' AND "lockedAt" < ${staleBefore})
+      )
+      AND "nextAttemptAt" <= ${now}
+      ${bookingFilter}
+      ORDER BY "nextAttemptAt" ASC
+      LIMIT ${limit}
+      FOR UPDATE SKIP LOCKED
+    `);
+
+    if (due.length === 0) return [];
+
+    const ids = due.map((row) => row.id);
+    await tx.emailOutbox.updateMany({
+      where: { id: { in: ids } },
+      data: { status: "PROCESSING", lockedAt: now },
+    });
+
+    return tx.emailOutbox.findMany({
+      where: { id: { in: ids } },
+      select: {
+        id: true,
+        kind: true,
+        bookingId: true,
+        to: true,
+        subject: true,
+        text: true,
+        attempts: true,
+      },
+    });
+  });
+}
+
+export type EmailOutboxResult = {
+  sent: number;
+  retried: number;
+  failed: number;
+};
+
+/**
+ * Delivers due emails. `deliver` is injectable so tests can simulate failures
+ * without touching Resend.
+ */
+export async function processEmailOutbox(options: {
+  now?: Date;
+  limit?: number;
+  bookingId?: string;
+  deliver?: (email: ComposedEmail) => Promise<void>;
+} = {}): Promise<EmailOutboxResult> {
+  const now = options.now ?? new Date();
+  const limit = Math.min(Math.max(options.limit ?? 10, 1), MAX_BATCH);
+  const deliver = options.deliver ?? deliverComposedEmail;
+  const claimed = await claimEmails(limit, now, options.bookingId);
+  const result: EmailOutboxResult = { sent: 0, retried: 0, failed: 0 };
+
+  for (const email of claimed) {
+    try {
+      await deliver({
+        kind: email.kind,
+        bookingId: email.bookingId,
+        to: email.to,
+        subject: email.subject,
+        text: email.text,
+      });
+
+      await prisma.emailOutbox.update({
+        where: { id: email.id },
+        data: {
+          status: "SENT",
+          attempts: email.attempts + 1,
+          lockedAt: null,
+          lastError: null,
+        },
+      });
+      result.sent += 1;
+    } catch (error) {
+      const attempts = email.attempts + 1;
+      const exhausted = attempts >= MAX_EMAIL_ATTEMPTS;
+
+      await prisma.emailOutbox.update({
+        where: { id: email.id },
+        data: {
+          status: exhausted ? "FAILED" : "PENDING",
+          attempts,
+          lockedAt: null,
+          lastError: (error instanceof Error ? error.message : String(error)).slice(0, 500),
+          nextAttemptAt: exhausted
+            ? now
+            : new Date(now.getTime() + retryDelayMs(attempts)),
+        },
+      });
+
+      if (exhausted) result.failed += 1;
+      else result.retried += 1;
+
+      await reportError({
+        source: `email-outbox:${email.kind}`,
+        error,
+        detail: [
+          `outbox ${email.id}`,
+          email.bookingId ? `booking ${email.bookingId}` : null,
+          `attempt ${attempts}/${MAX_EMAIL_ATTEMPTS}`,
+        ]
+          .filter(Boolean)
+          .join(" "),
+        now,
+      });
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Deletes delivered rows after they are no longer useful. The body can contain
+ * a manage token, so keeping sent mail forever would widen that exposure.
+ */
+export async function pruneSentEmails(
+  now = new Date(),
+  retentionDays = 30,
+): Promise<number> {
+  const cutoff = new Date(now.getTime() - retentionDays * 24 * 60 * 60_000);
+  const { count } = await prisma.emailOutbox.deleteMany({
+    where: { status: "SENT", updatedAt: { lt: cutoff } },
+  });
+  return count;
+}
+
+/**
+ * Best-effort kick used by request handlers and the cron route. Never throws:
+ * a delivery problem must not turn a successful booking into an error.
+ */
+export async function drainEmailOutbox(options: {
+  limit?: number;
+  bookingId?: string;
+} = {}): Promise<EmailOutboxResult | null> {
+  try {
+    return await processEmailOutbox(options);
+  } catch (error) {
+    void reportError({ source: "email-outbox:drain", error });
+    return null;
+  }
+}

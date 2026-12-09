@@ -19,6 +19,7 @@ function makePrisma() {
 }
 
 async function resetDb(prisma: PrismaClient) {
+  await prisma.emailOutbox.deleteMany();
   await prisma.booking.deleteMany();
   await prisma.timeOff.deleteMany();
   await prisma.availabilityRule.deleteMany();

@@ -5,10 +5,10 @@ import { getAvailableSlots } from "@/lib/slots";
 import { businessZone } from "@/lib/timezone";
 import type { CreateBookingInput } from "@/lib/schemas";
 import {
-  sendBookingConfirmation,
-  sendStaffBookingNotification,
+  composeBookingConfirmation,
+  composeStaffBookingNotification,
 } from "@/server/email";
-import { runBestEffortEmails } from "@/server/email-jobs";
+import { drainEmailOutbox, enqueueEmails } from "@/server/email-outbox";
 import { staffRecipientEmails } from "@/server/staff-recipients";
 import { isNoOverlapError } from "@/server/prisma-errors";
 import { ACTIVE_STATUSES, ANY_STYLIST_ID } from "@/lib/booking-rules";
@@ -226,7 +226,7 @@ export async function createPublicBooking(
           select: { id: true },
         });
 
-        return tx.booking.create({
+        const created = await tx.booking.create({
           data: {
             businessId: business.id,
             stylistId: candidate.stylist.id,
@@ -240,6 +240,45 @@ export async function createPublicBooking(
             notes: input.notes,
           },
         });
+
+        // The owner and the assigned stylist both get a heads-up. Dedupe so an
+        // owner who also styles does not receive the same message twice.
+        const staffRecipients = staffRecipientEmails([
+          ...business.users.map((user) => user.email),
+          candidate.stylist.user?.email,
+        ]);
+
+        // The booking and its notifications commit together. Delivery happens
+        // after the transaction; a failed send is retried from the outbox.
+        await enqueueEmails(tx, [
+          composeBookingConfirmation({
+            bookingId: created.id,
+            to: normalizedEmail,
+            customerName: input.customer.name,
+            businessName: business.name,
+            serviceName: service.name,
+            stylistName: candidate.stylist.name,
+            startsAt: created.startsAt,
+            timezone: business.timezone,
+            managePath: `/b/${created.cancelToken}`,
+          }),
+          composeStaffBookingNotification({
+            bookingId: created.id,
+            to: staffRecipients,
+            customerName: input.customer.name,
+            customerEmail: normalizedEmail,
+            customerPhone: input.customer.phone ?? null,
+            notes: input.notes ?? null,
+            businessName: business.name,
+            serviceName: service.name,
+            stylistName: candidate.stylist.name,
+            startsAt: created.startsAt,
+            timezone: business.timezone,
+            dashboardPath: "/dashboard",
+          }),
+        ]);
+
+        return created;
       });
       chosen = candidate;
       break;
@@ -257,52 +296,10 @@ export async function createPublicBooking(
 
   const managePath = `/b/${booking.cancelToken}`;
 
-  // The owner and the assigned stylist both get a heads-up. Dedupe so an owner
-  // who also styles does not receive the same message twice.
-  const staffRecipients = staffRecipientEmails([
-    ...business.users.map((user) => user.email),
-    chosen.stylist.user?.email,
-  ]);
-
-  const emailJobs: Array<{ source: string; run: () => Promise<void> }> = [
-    {
-      source: "booking:confirmation-email",
-      run: () =>
-        sendBookingConfirmation({
-          bookingId: booking.id,
-          to: normalizedEmail,
-          customerName: input.customer.name,
-          businessName: business.name,
-          serviceName: service.name,
-          stylistName: chosen.stylist.name,
-          startsAt: booking.startsAt,
-          timezone: business.timezone,
-          managePath,
-        }),
-    },
-    {
-      source: "booking:staff-notification-email",
-      run: () =>
-        sendStaffBookingNotification({
-          bookingId: booking.id,
-          to: staffRecipients,
-          customerName: input.customer.name,
-          customerEmail: normalizedEmail,
-          customerPhone: input.customer.phone ?? null,
-          notes: input.notes ?? null,
-          businessName: business.name,
-          serviceName: service.name,
-          stylistName: chosen.stylist.name,
-          startsAt: booking.startsAt,
-          timezone: business.timezone,
-          dashboardPath: "/dashboard",
-        }),
-    },
-  ];
-
-  // Bookings stand even if email fails, but failures are visible in
-  // monitoring. Only the booking id is sent: never an address or token.
-  await runBestEffortEmails(emailJobs, booking.id);
+  // Deliver immediately so the customer sees the confirmation right away. If
+  // Resend is down the row stays queued and the cron route retries it with
+  // backoff; the booking itself is already committed.
+  await drainEmailOutbox({ bookingId: booking.id });
 
   return {
     booking: {

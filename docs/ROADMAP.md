@@ -49,7 +49,7 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 - [x] Raw SQL migration with the `btree_gist` exclusion constraint (`no_overlap`)
 - [x] `POST /api/public/[slug]/bookings` inside a transaction; map constraint violation → `409`
 - [x] Public booking flow UI (service → stylist → date → slot → details)
-- [x] Confirmation email with the token link via Resend (configure `RESEND_API_KEY`, `BOOKING_FROM_EMAIL`, and `SITE_URL` in Vercel)
+- [x] Confirmation email with the token link via Resend (configure `RESEND_API_KEY`, `BOOKING_FROM_EMAIL`, `SITE_URL`, and `CRON_SECRET` in Vercel)
 - [x] Concurrency integration test: two parallel requests → one success, one `409` (auto-prepared `TEST_DATABASE_URL`)
 
 **Done when:** you cannot double-book, even when firing requests in parallel, and a customer receives a confirmation.
@@ -77,7 +77,10 @@ Six weeks at roughly **8–12 hours per week**. Each week has a concrete deliver
 - [x] Seed data that makes the demo look real
 - [x] Playwright test: public booking end to end
 - [x] README: architecture sketch, decisions, screenshots, live link
-- [x] Final deploy + HTTP smoke test (fresh-browser pass still pending)
+- [x] Final deploy + HTTP smoke test (fresh-browser pass done: invalid manage link, branded 404, and dashboard actions)
+- [x] Durable notification outbox with retry, a guarded cron route, and a dashboard drain
+- [x] `.ics` download (FR-17) and weekly booking count (FR-18)
+- [x] Demo appointments that always expose the status actions
 
 **Done when:** a stranger can book on the live site in under 60 seconds.
 
@@ -122,7 +125,9 @@ Add one row per week (or per meaningful session).
 | 2026-12-07 | `IN_PROGRESS` booking status: staff can start a confirmed appointment, then complete or no-show it; active-slot queries and the DB exclusion constraint include it, and the seed marks currently-running demo appointments as in progress | `IN_PROGRESS` blocks the slot but cannot be cancelled; customers still cannot modify a started booking |
 | 2026-12-07 | Status actions are time-guarded: `Start`/`Complete` unlock 15 minutes before the start, `No-show` only at/after it, enforced on the server and reflected in the dashboard | Seeded future appointments correctly show no actions until their time; the guard uses server time |
 | 2026-12-07 | FR-11 "Any stylist": availability merges distinct free starts across eligible stylists, and booking assigns the least-loaded free stylist inside the transaction, retrying another candidate if the exclusion constraint rejects a concurrent insert | The assigned stylist is returned in the booking response and shown on the confirmation page; reschedule keeps the existing stylist |
-| 2026-12-07 | Final README/docs pass: current test counts, feature list, architecture notes, known limitations/future work, refreshed product screenshots, and a measured availability latency | Coulds (`.ics`, weekly count) and the email outbox are documented as future work rather than built |
+| 2026-12-07 | Final README/docs pass: current test counts, feature list, architecture notes, known limitations/future work, refreshed product screenshots, and a measured availability latency | Coulds (`.ics`, weekly count) and the email outbox were still future work at this point |
+| 2026-12-08 | Seed now replaces one demo day with a live in-progress appointment and one starting soon, so the dashboard always offers Start/Complete/No-show; production demo database reseeded and live actions verified | The replacement shifts that day's other fake bookings; seed statuses still depend on the clock |
+| 2026-12-09 | FR-17 `.ics` download and FR-18 bookings-this-week count; durable `EmailOutbox` written with each booking change, claimed with `SKIP LOCKED`, retried with backoff, drained by the dashboard and a secret-gated daily cron, with 30-day pruning of sent mail | Delivery is at-least-once, so a crash can duplicate a message; Vercel Hobby allows only one cron run per day, hence the dashboard drain |
 | | | |
 | | | |
 | | | |

@@ -18,6 +18,9 @@ What to say, and what to be ready to show.
 4. **"Public customers use signed token links, not accounts, so there's no password surface."**
    Proof: the `/b/[token]` flow and the cutoff enforcement server-side.
 
+5. **"Notifications are durable: the rendered email is written with the booking in one transaction, then retried with backoff."**
+   Proof: the `EmailOutbox` model, the `SKIP LOCKED` claim, and the failure-then-success integration test.
+
 ---
 
 ## Likely questions and answers
@@ -38,7 +41,10 @@ What to say, and what to be ready to show.
 > "Deliberate scope. Those are separate products' worth of complexity. I'd rather ship a reliable single-business app with tested edge cases than three half-built features."
 
 **What would you do next?**
-> "Waitlist for full days, recurring appointments, and SMS reminders. The data model already separates availability from bookings, so those slot in without a rewrite."
+> "Notification preferences, a small analytics view, and CI/CD. The data model already separates availability from bookings, so those slot in without a rewrite. I'd also move the session and rate-limit stores to a managed service before this saw real traffic."
+
+**How do you know an email wasn't lost?**
+> "Each booking change writes the fully rendered email to an outbox row in the same transaction. Delivery happens right after, and if Resend fails the row keeps its recipients and body, increments an attempt counter, and becomes eligible again after a widening backoff. The cron route and the dashboard both drain the queue. It's at-least-once rather than exactly-once, so a crash mid-send can duplicate one message."
 
 ---
 
@@ -46,11 +52,11 @@ What to say, and what to be ready to show.
 
 1. Open the live public page. Pick **Haircut**, then a stylist, then a date.
 2. Point out the slot grid and say, "these come from the pure slot engine."
-3. Book with a test email. Show the confirmation page.
+3. Book with a test email. Show the confirmation page and the **Add to calendar** link.
 4. Open the emailed token link. Reschedule to a different slot.
 5. Open the dashboard: the booking moved; the old slot is free again.
 6. Cancel it. Show the slot reappear.
-7. (Optional) Show the exclusion-constraint test output.
+7. (Optional) Show the exclusion-constraint test output, or open `/dashboard` and point out the in-progress appointment with live Start/Complete actions.
 
 ---
 
@@ -59,6 +65,7 @@ What to say, and what to be ready to show.
 - It is a **single-business** app; multi-tenancy was out of scope.
 - Auth is a small custom JWT-session layer using bcrypt for password hashing; it is not a managed auth provider.
 - There is no payment flow; the price is display-only.
+- Notification delivery is at-least-once; a retry can duplicate a message.
 - Hosting is managed (Vercel + managed Postgres), not self-operated infrastructure.
 
 Being clear about boundaries reads as senior, not weak.

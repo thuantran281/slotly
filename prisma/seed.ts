@@ -37,6 +37,7 @@ async function main() {
 
   // Seed assumes a disposable database. Clear in dependency order.
   await prisma.rateLimitBucket.deleteMany();
+  await prisma.emailOutbox.deleteMany();
   await prisma.booking.deleteMany();
   await prisma.timeOff.deleteMany();
   await prisma.availabilityRule.deleteMany();
@@ -148,6 +149,12 @@ async function main() {
   // relative to that Sunday: 1 = Monday, 5 = Friday, 8 = next Monday.
   const weekStart = now.startOf("day").minus({ days: now.weekday % 7 });
 
+  // Replace the demo day's normal bookings with two live appointments so the
+  // dashboard always has something to operate: one in progress and one the
+  // staff can start. Use today on weekdays, otherwise that week's Friday.
+  const demoDayOffset = now.weekday <= 5 ? now.weekday % 7 : 5;
+  const demoDay = weekStart.plus({ days: demoDayOffset });
+
   type BookingSeed = {
     dayOffset: number;
     // Salon-local clock time; Prisma serializes the resulting instant as UTC.
@@ -193,8 +200,12 @@ async function main() {
 
   let earliestStartMinutes = Number.POSITIVE_INFINITY;
   let latestEndMinutes = 0;
+  let createdBookings = 0;
 
   for (const seed of bookingSeeds) {
+    // The demo day is replaced by the two live appointments created below.
+    if (seed.dayOffset === demoDayOffset) continue;
+
     const service = services[seed.service];
     const startsAt = weekStart.plus({ days: seed.dayOffset }).set({
       hour: seed.hour,
@@ -256,6 +267,83 @@ async function main() {
             : null,
       },
     });
+    createdBookings += 1;
+  }
+
+  // Two live demo appointments on the demo day. Both are forced to the status
+  // that exposes the dashboard actions, so the demo is useful even when it is
+  // opened outside salon hours or days after seeding.
+  const open = demoDay.set({ hour: 9, minute: 0, second: 0, millisecond: 0 });
+  const close = demoDay.set({ hour: 16, minute: 0, second: 0, millisecond: 0 });
+  const blowout = services[4]; // 45 min + 10 buffer
+  const beardTrim = services[1]; // 15 min + 5 buffer
+  const latestBlowout = close.minus({
+    minutes: blowout.durationMin + blowout.bufferAfterMin,
+  });
+  const latestBeard = close.minus({
+    minutes: beardTrim.durationMin + beardTrim.bufferAfterMin,
+  });
+
+  function demoStart(candidate: DateTime, latest: DateTime): DateTime {
+    const bounded = candidate < open ? open : candidate > latest ? latest : candidate;
+    return bounded.set({
+      minute: Math.floor(bounded.minute / 5) * 5,
+      second: 0,
+      millisecond: 0,
+    });
+  }
+
+  const isDemoToday = demoDay.hasSame(now, "day");
+  const liveAppointments = [
+    {
+      stylist: 0,
+      service: blowout,
+      customer: 0,
+      startsAt: isDemoToday
+        ? demoStart(now.minus({ minutes: 15 }), latestBlowout)
+        : demoDay.set({ hour: 14, minute: 0, second: 0, millisecond: 0 }),
+      status: BookingStatus.IN_PROGRESS,
+      notes: "Walk-in — running slightly late.",
+    },
+    {
+      stylist: 1,
+      service: beardTrim,
+      customer: 1,
+      startsAt: isDemoToday
+        ? demoStart(now.minus({ minutes: 5 }), latestBeard)
+        : demoDay.set({ hour: 15, minute: 0, second: 0, millisecond: 0 }),
+      status: BookingStatus.CONFIRMED,
+      notes: undefined,
+    },
+  ];
+
+  for (const appointment of liveAppointments) {
+    const startsAt = appointment.startsAt;
+    const endsAt = startsAt.plus({ minutes: appointment.service.durationMin });
+    const blockedUntil = endsAt.plus({
+      minutes: appointment.service.bufferAfterMin,
+    });
+    const startMinutes = startsAt.hour * 60 + startsAt.minute;
+    const endMinutes = blockedUntil.hour * 60 + blockedUntil.minute;
+    earliestStartMinutes = Math.min(earliestStartMinutes, startMinutes);
+    latestEndMinutes = Math.max(latestEndMinutes, endMinutes);
+
+    await prisma.booking.create({
+      data: {
+        businessId: business.id,
+        stylistId: stylists[appointment.stylist].id,
+        serviceId: appointment.service.id,
+        customerId: customers[appointment.customer].id,
+        startsAt: startsAt.toJSDate(),
+        endsAt: endsAt.toJSDate(),
+        blockedUntil: blockedUntil.toJSDate(),
+        status: appointment.status,
+        cancelToken: randomUUID(),
+        notes: appointment.notes,
+        createdAt: startsAt.minus({ days: 2, hours: 2 }).toJSDate(),
+      },
+    });
+    createdBookings += 1;
   }
 
   const bookingWindow = Number.isFinite(earliestStartMinutes)
@@ -263,7 +351,7 @@ async function main() {
     : "";
 
   console.log(
-    `Seeded ${business.name}: ${stylists.length} stylists, ${services.length} services, ${customers.length} customers, ${bookingSeeds.length} bookings${bookingWindow}.`,
+    `Seeded ${business.name}: ${stylists.length} stylists, ${services.length} services, ${customers.length} customers, ${createdBookings} bookings${bookingWindow}.`,
   );
 }
 

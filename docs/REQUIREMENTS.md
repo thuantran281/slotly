@@ -53,13 +53,13 @@ Keep it short on purpose. No UML, no 40-page SRS. Every requirement has a testab
 | FR-14 | Realistic seed data | a demo looks alive in 30 seconds |
 | FR-15 | Validation, empty states, and clear errors | no raw exceptions shown to users |
 
-### Could (only if time remains)
+### Could (built after the Musts and Shoulds were solid)
 
-| ID | Requirement |
-|---|---|
-| FR-16 | Optional notes on a booking |
-| FR-17 | Download an `.ics` calendar file |
-| FR-18 | Simple weekly booking count |
+| ID | Requirement | Status |
+|---|---|---|
+| FR-16 | Optional notes on a booking | Built (creation + staff/customer views) |
+| FR-17 | Download an `.ics` calendar file | Built (`/api/public/bookings/[token]/calendar`) |
+| FR-18 | Simple weekly booking count | Built (dashboard header) |
 
 ### Won't (v1) — parking lot
 
@@ -105,6 +105,7 @@ These are the rules that make this more than CRUD. They live in pure functions u
 | NFR-06 | Mobile responsive and keyboard usable | booking flow works at 375px width and by keyboard |
 | NFR-07 | Tests follow [TESTING.md](TESTING.md): unit, integration, e2e, smoke | the agreed minimum set passes locally and on deploy |
 | NFR-08 | Live demo URL and README with decisions | a stranger can open and run it |
+| NFR-09 | Notifications are durable: a provider outage never loses a booking email | a failed send is retried with backoff and ends `FAILED` only after six attempts |
 
 ---
 
@@ -144,5 +145,5 @@ If that works, v1 is done. Anything else is a parking-lot item.
 
 | Date | Change | Moved from → to |
 |---|---|---|
-| | | |
+| 2026-12-09 | FR-17 `.ics` download and FR-18 weekly count implemented; notifications moved to a durable outbox with retry (NFR-09) | Could → built; email reliability → must-have behavior |
 | | | |

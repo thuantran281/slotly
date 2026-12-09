@@ -1,6 +1,7 @@
 import { DateTime } from "luxon";
 import { Resend } from "resend";
 
+import { absoluteUrl } from "@/lib/site-url";
 import { businessZone } from "@/lib/timezone";
 import { reportError } from "@/server/report-error";
 
@@ -52,19 +53,18 @@ export type StaffBookingRescheduleInput = StaffBookingChangeBase & {
   previousStartsAt: Date;
 };
 
-function siteOrigin(): string {
-  const configured = process.env.SITE_URL;
-  if (configured) return configured.replace(/\/+$/, "");
-
-  const vercelUrl = process.env.VERCEL_URL;
-  if (vercelUrl) return `https://${vercelUrl.replace(/\/+$/, "")}`;
-
-  return "http://localhost:3000";
-}
-
-function absoluteUrl(path: string): string {
-  return new URL(path, `${siteOrigin()}/`).toString();
-}
+/**
+ * A message that is fully rendered and ready to deliver. The outbox stores this
+ * shape, so delivery never depends on the booking still existing.
+ */
+export type ComposedEmail = {
+  kind: string;
+  bookingId: string | null;
+  to: string[];
+  subject: string;
+  text: string;
+  dev?: Record<string, unknown>;
+};
 
 function formatStartsAt(startsAt: Date, timezone: string): string {
   return DateTime.fromJSDate(startsAt)
@@ -94,32 +94,31 @@ function reportMissingConfig(detail: string): void {
   });
 }
 
-type OutgoingEmail = {
-  kind: string;
-  bookingId: string;
-  to: string | string[];
-  subject: string;
-  text: string;
-  dev?: Record<string, unknown>;
-};
-
 /**
- * Sends one message through Resend, or logs it in development when email is
- * not configured. Throws when Resend rejects the message so callers can decide
- * whether the surrounding action should survive; bookings always do.
+ * Sends one composed message through Resend, or logs it in development when
+ * email is not configured. Throws when Resend rejects the message so the
+ * outbox can retry it; the booking action itself never depends on this.
  */
-async function deliverEmail(email: OutgoingEmail): Promise<void> {
+export async function deliverComposedEmail(
+  email: ComposedEmail,
+): Promise<void> {
+  if (email.to.length === 0) return;
+
   const config = emailConfig();
 
   if (!config) {
-    reportMissingConfig(`booking ${email.bookingId}`);
-    if (process.env.NODE_ENV !== "production") {
-      console.log(`[email] dev ${email.kind}`, {
-        bookingId: email.bookingId,
-        to: email.to,
-        ...email.dev,
-      });
+    const detail = email.bookingId
+      ? `booking ${email.bookingId}`
+      : "no booking";
+    reportMissingConfig(detail);
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(`Email is not configured (${email.kind})`);
     }
+    console.log(`[email] dev ${email.kind}`, {
+      bookingId: email.bookingId,
+      to: email.to,
+      ...email.dev,
+    });
     return;
   }
 
@@ -136,15 +135,15 @@ async function deliverEmail(email: OutgoingEmail): Promise<void> {
   }
 }
 
-export async function sendBookingConfirmation(
+export function composeBookingConfirmation(
   input: BookingConfirmationInput,
-): Promise<void> {
+): ComposedEmail {
   const manageUrl = absoluteUrl(input.managePath);
 
-  await deliverEmail({
+  return {
     kind: "booking confirmation",
     bookingId: input.bookingId,
-    to: input.to,
+    to: [input.to],
     subject: `Your booking at ${input.businessName}`,
     text: [
       `Hi ${input.customerName},`,
@@ -161,7 +160,7 @@ export async function sendBookingConfirmation(
       "Treat this link like a password. Anyone with it can manage this booking.",
     ].join("\n"),
     dev: { manageUrl },
-  });
+  };
 }
 
 export function buildBookingCancellation(
@@ -185,20 +184,20 @@ export function buildBookingCancellation(
   };
 }
 
-export async function sendBookingCancellation(
+export function composeBookingCancellation(
   input: BookingCancellationInput,
-): Promise<void> {
+): ComposedEmail {
   const rebookUrl = absoluteUrl(input.rebookPath);
   const { subject, text } = buildBookingCancellation(input, rebookUrl);
 
-  await deliverEmail({
+  return {
     kind: "booking cancellation",
     bookingId: input.bookingId,
-    to: input.to,
+    to: [input.to],
     subject,
     text,
     dev: { rebookUrl },
-  });
+  };
 }
 
 export function buildBookingReschedule(
@@ -225,23 +224,23 @@ export function buildBookingReschedule(
   };
 }
 
-export async function sendBookingReschedule(
+export function composeBookingReschedule(
   input: BookingRescheduleInput,
-): Promise<void> {
+): ComposedEmail {
   const manageUrl = absoluteUrl(input.managePath);
   const { subject, text } = buildBookingReschedule(input, manageUrl);
 
-  await deliverEmail({
+  return {
     kind: "booking reschedule",
     bookingId: input.bookingId,
-    to: input.to,
+    to: [input.to],
     subject,
     text,
     dev: {
       manageUrl,
       previousStartsAt: input.previousStartsAt.toISOString(),
     },
-  });
+  };
 }
 
 type CustomerContact = {
@@ -290,22 +289,20 @@ export function buildStaffNotification(
   };
 }
 
-export async function sendStaffBookingNotification(
+export function composeStaffBookingNotification(
   input: StaffBookingNotificationInput,
-): Promise<void> {
-  if (input.to.length === 0) return;
-
+): ComposedEmail {
   const dashboardUrl = absoluteUrl(input.dashboardPath);
   const { subject, text } = buildStaffNotification(input, dashboardUrl);
 
-  await deliverEmail({
+  return {
     kind: "staff notification",
     bookingId: input.bookingId,
     to: input.to,
     subject,
     text,
     dev: { dashboardUrl },
-  });
+  };
 }
 
 export function buildStaffCancellation(
@@ -351,38 +348,34 @@ export function buildStaffReschedule(
   };
 }
 
-async function sendStaffChange(
-  kind: string,
-  input: StaffBookingChangeBase,
-  build: (dashboardUrl: string) => { subject: string; text: string },
-): Promise<void> {
-  if (input.to.length === 0) return;
-
+export function composeStaffBookingCancellation(
+  input: StaffBookingCancellationInput,
+): ComposedEmail {
   const dashboardUrl = absoluteUrl(input.dashboardPath);
-  const { subject, text } = build(dashboardUrl);
+  const { subject, text } = buildStaffCancellation(input, dashboardUrl);
 
-  await deliverEmail({
-    kind,
+  return {
+    kind: "staff cancellation",
     bookingId: input.bookingId,
     to: input.to,
     subject,
     text,
     dev: { dashboardUrl },
-  });
+  };
 }
 
-export async function sendStaffBookingCancellation(
-  input: StaffBookingCancellationInput,
-): Promise<void> {
-  await sendStaffChange("staff cancellation", input, (dashboardUrl) =>
-    buildStaffCancellation(input, dashboardUrl),
-  );
-}
-
-export async function sendStaffBookingReschedule(
+export function composeStaffBookingReschedule(
   input: StaffBookingRescheduleInput,
-): Promise<void> {
-  await sendStaffChange("staff reschedule", input, (dashboardUrl) =>
-    buildStaffReschedule(input, dashboardUrl),
-  );
+): ComposedEmail {
+  const dashboardUrl = absoluteUrl(input.dashboardPath);
+  const { subject, text } = buildStaffReschedule(input, dashboardUrl);
+
+  return {
+    kind: "staff reschedule",
+    bookingId: input.bookingId,
+    to: input.to,
+    subject,
+    text,
+    dev: { dashboardUrl },
+  };
 }

@@ -139,4 +139,34 @@ model Booking {
   notes        String?
   cancelledAt  DateTime?
   createdAt    DateTime      @default(now())
+  emails       EmailOutbox[]
+}
+
+enum EmailDeliveryStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+}
+
+/// Durable notification queue. Rows are written in the same transaction as the
+/// booking change, then delivered immediately; failures are retried with
+/// backoff by the cron route.
+model EmailOutbox {
+  id            String              @id @default(cuid())
+  kind          String
+  bookingId     String?
+  booking       Booking?            @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  to            String[]
+  subject       String
+  text          String
+  status        EmailDeliveryStatus @default(PENDING)
+  attempts      Int                 @default(0)
+  nextAttemptAt DateTime            @default(now()) @db.Timestamptz(3)
+  lockedAt      DateTime?           @db.Timestamptz(3)
+  lastError     String?
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime            @updatedAt @db.Timestamptz(3)
+
+  @@index([status, nextAttemptAt])
 }

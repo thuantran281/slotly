@@ -116,6 +116,7 @@ Notes:
 - `PENDING` is reserved in the enum for a future approval flow; no code path creates it, so every booking starts as `CONFIRMED`.
 - Only `PENDING`, `CONFIRMED`, and `IN_PROGRESS` block a slot; the others free it.
 - All timestamps are stored in **UTC**. Local time exists only at the UI/API edge, and the UI renders in the business's zone.
+- `EmailOutbox` stores the rendered subject/body, recipients, status (`PENDING`, `PROCESSING`, `SENT`, `FAILED`), attempt count, `nextAttemptAt`, and the last error. Rows are written in the same transaction as the booking change; the body snapshot means a retry does not depend on the booking still existing.
 
 ---
 
@@ -178,8 +179,15 @@ GET  /api/public/[slug]/stylists?serviceId=...
 GET  /api/public/[slug]/availability?stylistId=&serviceId=&from=&to=&tz=   # stylistId=any aggregates
 POST /api/public/[slug]/bookings              → { customer, stylistId, serviceId, startsAt }
 GET  /api/public/bookings/[token]             → booking + allowed actions
+GET  /api/public/bookings/[token]/calendar    → text/calendar (`.ics`, UTC)
 POST /api/public/bookings/[token]/cancel
 POST /api/public/bookings/[token]/reschedule  → { startsAt }
+```
+
+### Internal
+
+```text
+GET  /api/cron/email-outbox    → retry due outbox rows (Authorization: Bearer CRON_SECRET)
 ```
 
 ### Staff (auth)
@@ -209,9 +217,9 @@ PATCH           /api/staff/bookings/[id]       → status: in_progress | complet
 | Route | Purpose |
 |---|---|
 | `/book/[slug]` | Pick service → stylist (or "Any stylist") → date → slot → details |
-| `/b/[token]` | "Your appointment" — cancel / reschedule within cutoff |
+| `/b/[token]` | "Your appointment" — cancel / reschedule within cutoff; download `.ics` |
 | `/login` | Staff login |
-| `/dashboard` | Week calendar, booking list, filters |
+| `/dashboard` | Week calendar, bookings-this-week count, booking list, filters |
 | `/dashboard/services` | Service CRUD |
 | `/dashboard/stylists` | Stylist CRUD + service assignment |
 | `/dashboard/availability` | Weekly rules + time off |

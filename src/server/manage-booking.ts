@@ -4,12 +4,12 @@ import { ACTIVE_STATUSES, canModifyBooking, canTransition } from "@/lib/booking-
 import { getAvailableSlots } from "@/lib/slots";
 import { businessZone } from "@/lib/timezone";
 import {
-  sendBookingCancellation,
-  sendBookingReschedule,
-  sendStaffBookingCancellation,
-  sendStaffBookingReschedule,
+  composeBookingCancellation,
+  composeBookingReschedule,
+  composeStaffBookingCancellation,
+  composeStaffBookingReschedule,
 } from "@/server/email";
-import { runBestEffortEmails } from "@/server/email-jobs";
+import { drainEmailOutbox, enqueueEmails } from "@/server/email-outbox";
 import { isNoOverlapError } from "@/server/prisma-errors";
 import { staffRecipientEmails } from "@/server/staff-recipients";
 import { DateTime } from "luxon";
@@ -167,31 +167,28 @@ export async function cancelBookingByToken(token: string, now = new Date()): Pro
     throw new ManageBookingError(409, "Booking can no longer be changed");
   }
 
-  const updated = await prisma.booking.update({
-    where: { id: existing.id },
-    data: { status: "CANCELLED", cancelledAt: now },
-    select: bookingSelect,
+  // The status change and its notifications commit together.
+  const updated = await prisma.$transaction(async (tx) => {
+    const booking = await tx.booking.update({
+      where: { id: existing.id },
+      data: { status: "CANCELLED", cancelledAt: now },
+      select: bookingSelect,
+    });
+
+    await enqueueEmails(tx, [
+      composeBookingCancellation({
+        ...emailDetails(booking),
+        rebookPath: `/book/${booking.business.slug}`,
+      }),
+      composeStaffBookingCancellation(staffEmailDetails(booking)),
+    ]);
+
+    return booking;
   });
 
-  // The cancellation stands even if email fails. Both the customer and staff
-  // are notified in parallel; failures are reported with only the booking id.
-  await runBestEffortEmails(
-    [
-      {
-        source: "booking:cancellation-email",
-        run: () =>
-          sendBookingCancellation({
-            ...emailDetails(updated),
-            rebookPath: `/book/${updated.business.slug}`,
-          }),
-      },
-      {
-        source: "booking:staff-cancellation-email",
-        run: () => sendStaffBookingCancellation(staffEmailDetails(updated)),
-      },
-    ],
-    updated.id,
-  );
+  // Delivery is immediate when possible; failures stay queued for the cron
+  // route. The cancellation itself is already committed.
+  await drainEmailOutbox({ bookingId: updated.id });
 
   return toView(updated, now);
 }
@@ -265,44 +262,39 @@ export async function rescheduleBookingByToken(
 
   let updated: BookingRecord;
   try {
-    updated = await prisma.booking.update({
-      where: { id: existing.id },
-      data: {
-        startsAt: slot.startsAt,
-        endsAt: slot.endsAt,
-        blockedUntil: slot.blockedUntil,
-      },
-      select: bookingSelect,
+    updated = await prisma.$transaction(async (tx) => {
+      const booking = await tx.booking.update({
+        where: { id: existing.id },
+        data: {
+          startsAt: slot.startsAt,
+          endsAt: slot.endsAt,
+          blockedUntil: slot.blockedUntil,
+        },
+        select: bookingSelect,
+      });
+
+      await enqueueEmails(tx, [
+        composeBookingReschedule({
+          ...emailDetails(booking),
+          managePath: `/b/${booking.cancelToken}`,
+          previousStartsAt: existing.startsAt,
+        }),
+        composeStaffBookingReschedule({
+          ...staffEmailDetails(booking),
+          previousStartsAt: existing.startsAt,
+        }),
+      ]);
+
+      return booking;
     });
   } catch (error) {
     if (isNoOverlapError(error)) throw new ManageBookingError(409, "Slot no longer available");
     throw error;
   }
 
-  // The reschedule stands even if email fails. Both the customer and staff are
-  // notified in parallel; failures are reported with only the booking id.
-  await runBestEffortEmails(
-    [
-      {
-        source: "booking:reschedule-email",
-        run: () =>
-          sendBookingReschedule({
-            ...emailDetails(updated),
-            managePath: `/b/${updated.cancelToken}`,
-            previousStartsAt: existing.startsAt,
-          }),
-      },
-      {
-        source: "booking:staff-reschedule-email",
-        run: () =>
-          sendStaffBookingReschedule({
-            ...staffEmailDetails(updated),
-            previousStartsAt: existing.startsAt,
-          }),
-      },
-    ],
-    updated.id,
-  );
+  // Delivery is immediate when possible; failures stay queued for the cron
+  // route. The reschedule itself is already committed.
+  await drainEmailOutbox({ bookingId: updated.id });
 
   return toView(updated, now);
 }

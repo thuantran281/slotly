@@ -10,8 +10,8 @@ This is a deliberate, small suite. No snapshot tests, no visual regression, no m
 
 | Type | Need | Tool | Scope | Target count |
 |---|---|---|---|---|
-| **Unit** | **Must** | Vitest | Pure rules in `src/lib/` | 112 tests |
-| **Integration** | **Must** | Vitest + test Postgres | Server functions, DB constraint, permissions | 9 tests |
+| **Unit** | **Must** | Vitest | Pure rules in `src/lib/` | 120 tests |
+| **Integration** | **Must** | Vitest + test Postgres | Server functions, DB constraint, permissions | 15 tests |
 | **End-to-end** | **Must (limited)** | Playwright | 2–4 critical user journeys | 4 tests |
 | **Smoke** | **Nice, trivial** | script / Playwright | Deployed URL responds | 2 checks |
 | **Performance** | **Manual only** | stopwatch / browser devtools | One latency measurement | 1 number in README |
@@ -72,6 +72,14 @@ Both the legacy `csp-report` body and the modern Reporting API batch are parsed,
 
 The probe returns elapsed milliseconds only after the query settles, and a failed query propagates so the route can answer 503.
 
+### `ics.test.ts`
+
+The calendar file starts and ends with `VCALENDAR`, writes UTC `DTSTART`/`DTEND`, marks cancelled bookings as `CANCELLED`, escapes commas/semicolons/newlines/backslashes, folds every line at 75 UTF-8 octets, and unfolds back to the original text.
+
+### `email-outbox.test.ts`
+
+Retry backoff widens (1m, 5m, 15m, 1h, 6h), caps at the final gap, never returns a negative delay, and rendered emails with no recipients are dropped before they reach the database.
+
 ### Determinism
 
 Pass `now` into the pure functions instead of calling `Date.now()` inside them. Use `vi.setSystemTime()` for DST and cutoff tests. Never rely on "today" in a test.
@@ -91,6 +99,8 @@ Use a **separate test database** (`TEST_DATABASE_URL`) — a local Postgres or a
 7. Creating a booking persists it and returns a manage token
 8. "Any stylist" aggregates slots and assigns a free stylist (FR-11, BR-12)
 9. **Two concurrent creates for the same slot → one success, one `409`** (BR-03, the most important test in the project)
+10. A failed outbox delivery stays `PENDING` with backoff, is not retried early, then becomes `SENT`; exhausted attempts become `FAILED`; a drain can target one booking
+11. The calendar route returns a `text/calendar` attachment, marks a cancelled booking as `CANCELLED`, and returns `404` for an unknown token (FR-17)
 
 ---
 
@@ -166,8 +176,8 @@ CI can run `npm test` on pull requests later. In phase 1, running locally is eno
 
 ## 9. Definition of done
 
-- [x] Unit tests pass, covering every Must business rule (112 passing, including DST, business-zone day ranges, rate limiting, the seed guard, security headers, error-report scrubbing, and the health probe)
-- [x] 9 integration tests pass, including the concurrent-booking test
+- [x] Unit tests pass, covering every Must business rule (120 passing, including DST, business-zone day ranges, rate limiting, the seed guard, security headers, error-report scrubbing, the health probe, calendar folding, and outbox backoff)
+- [x] 15 integration tests pass, including the concurrent-booking, outbox retry, and calendar route tests
 - [x] 4 Playwright journeys pass (auth guard, owner sign-in/out, booking + cancel, reschedule)
 - [x] Smoke check passes on the live URL
 - [x] One measured availability latency recorded in the README (29ms median locally, "Any stylist", 3 stylists)

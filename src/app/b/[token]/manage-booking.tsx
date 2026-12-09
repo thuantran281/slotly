@@ -227,6 +227,13 @@ export function ManageBooking({ token }: { token: string }) {
           {view.booking.notes && <div><dt className="text-zinc-500">Notes</dt><dd className="font-medium">{view.booking.notes}</dd></div>}
         </dl>
 
+        <a
+          href={`/api/public/bookings/${token}/calendar`}
+          className="mt-6 inline-flex rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 hover:bg-zinc-50"
+        >
+          Add to calendar
+        </a>
+
         {view.booking.canModify ? (
           <div className="mt-8 flex flex-wrap gap-3">
             <button type="button" disabled={busy} onClick={() => setRescheduling((v) => !v)} className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">

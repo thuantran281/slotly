@@ -234,6 +234,11 @@ export function DashboardClient({
             </label>
           )}
           <div className="flex flex-col justify-end gap-1 text-sm text-zinc-500">
+            <span className="font-medium text-zinc-700" title="Counts the bookings loaded for this week; filters apply.">
+              {loading
+                ? "Counting bookings…"
+                : `${bookings.length} booking${bookings.length === 1 ? "" : "s"} ${status || stylistId ? "match" : "this week"}`}
+            </span>
             <span>{formatDayLabel(weekStartDay, { month: "short", day: "numeric" })} - {formatDayLabel(addDaysToDay(weekStartDay, 6), { month: "short", day: "numeric" })}</span>
             <span className="text-xs">Times shown in {timeZone}</span>
           </div>

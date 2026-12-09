@@ -231,6 +231,14 @@ export function BookingFlow({ slug }: { slug: string }) {
                 {result.booking.managePath}
               </a>
             </div>
+            <div className="mt-1">
+              <a
+                className="font-medium text-rose-600 underline"
+                href={`/api/public/bookings/${result.booking.cancelToken}/calendar`}
+              >
+                Add to calendar
+              </a>
+            </div>
           </div>
           <p className="mt-4 text-sm text-zinc-500">
             Save your manage link. It lets you view or change this booking without an account.
