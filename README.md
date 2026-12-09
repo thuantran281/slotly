@@ -171,6 +171,10 @@ $env:BASE_URL = "https://slotly-theta-seven.vercel.app"
 npm run smoke
 ```
 
+### Dependency updates
+
+`.github/dependabot.yml` opens grouped weekly PRs: Prisma client and CLI move together, and the remaining dev dependencies batch into one PR. Major bumps for Prisma, Next.js, and React are ignored on purpose — they are deliberate upgrades, not PR-bot work. Merging a dependency PR is the CVE fix path: run `npm run typecheck`, `npm test`, and `npx next build` first, and remember Vercel keeps every deployment, so a bad release is one Instant Rollback away.
+
 ### End-to-end tests
 
 Playwright drives Chromium against a disposable database:

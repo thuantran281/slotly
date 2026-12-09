@@ -1,0 +1,38 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+    groups:
+      # Prisma client and CLI must move together.
+      prisma:
+        patterns:
+          - prisma
+          - '@prisma/*'
+      dev-dependencies:
+        dependency-type: development
+        exclude-patterns:
+          - prisma
+          - '@prisma/*'
+    ignore:
+      # Majors are breaking by definition; upgrade them deliberately, not in a PR bot.
+      - dependency-name: prisma
+        update-types:
+          - version-update:semver-major
+      - dependency-name: '@prisma/client'
+        update-types:
+          - version-update:semver-major
+      - dependency-name: next
+        update-types:
+          - version-update:semver-major
+      - dependency-name: react
+        update-types:
+          - version-update:semver-major
+      - dependency-name: react-dom
+        update-types:
+          - version-update:semver-major
