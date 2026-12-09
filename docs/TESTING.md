@@ -157,7 +157,7 @@ Leave k6, load tests, and dashboards to the **DevOps capstone**, where they belo
 }
 ```
 
-CI can run `npm test` on pull requests later. In phase 1, running locally is enough — Vercel already builds on every push.
+CI runs the format check, typecheck, unit and integration tests, and the production build on pull requests. Playwright E2E stays local for now because it needs a disposable database and a browser.
 
 ---
 

@@ -107,6 +107,11 @@ describeIntegration('email outbox (integration)', () => {
   it('retries a failed delivery with backoff, then marks it sent', async () => {
     const now = new Date('2026-12-09T12:00:00.000Z');
     await enqueueEmails(prisma, [{ ...email, bookingId }]);
+    // The schema default is the database clock; backdate the row so the
+    // injected `now` is treated as due regardless of when CI runs.
+    await prisma.emailOutbox.updateMany({
+      data: { nextAttemptAt: new Date(now.getTime() - 1_000) },
+    });
 
     const first = await processEmailOutbox({
       now,
@@ -184,6 +189,9 @@ describeIntegration('email outbox (integration)', () => {
       { ...email, kind: 'other booking', bookingId: null },
       { ...email, kind: 'this booking', bookingId },
     ]);
+    await prisma.emailOutbox.updateMany({
+      data: { nextAttemptAt: new Date(now.getTime() - 1_000) },
+    });
 
     const result = await processEmailOutbox({
       now,

@@ -24,6 +24,7 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] Empty, loading, and error states across public and staff pages
 - [x] Screenshots and architecture notes in the README
 - [x] MVP deployed
+- [x] CI (format, typecheck, unit + integration tests, build) and dependency review
 
 **Live demo:** https://slotly-theta-seven.vercel.app/
 
@@ -82,7 +83,7 @@ Failure states are explicit rather than raw errors:
 - **Notifications are best-effort once, then retried.** Bookings and their outbox rows commit together, and failures are retried with backoff, but delivery is at-least-once: a crash mid-send can duplicate a message. Customers and staff still cannot opt out of notifications.
 - **The dashboard manages bookings, not the catalogue.** Services, stylists, weekly availability, and time off each have their own page; booking notes are read-only in the dashboard.
 - **`PENDING` is reserved.** It exists in the `BookingStatus` enum for a future approval flow, but no code path creates it today.
-- **Not built:** notification preferences, CI/CD, analytics, and more Playwright journeys. The four E2E journeys cover auth, book/cancel, and reschedule; new rules are covered by unit and integration tests instead.
+- **Not built:** notification preferences, analytics, deployment automation beyond Vercel's Git integration, and more Playwright journeys. The four E2E journeys cover auth, book/cancel, and reschedule; new rules are covered by unit and integration tests instead.
 - **One salon per deployment.** There is no self-serve tenant signup or multi-business dashboard.
 
 ## How to track progress
@@ -174,6 +175,18 @@ npm run smoke
 ### Dependency updates
 
 `.github/dependabot.yml` opens grouped weekly PRs: Prisma client and CLI move together, and the remaining dev dependencies batch into one PR. Major bumps for Prisma, Next.js, and React are ignored on purpose — they are deliberate upgrades, not PR-bot work. Merging a dependency PR is the CVE fix path: run `npm run typecheck`, `npm test`, and `npx next build` first, and remember Vercel keeps every deployment, so a bad release is one Instant Rollback away.
+
+### CI
+
+`.github/workflows/ci.yml` runs on pull requests and pushes to `main`:
+
+- Prettier check, TypeScript typecheck, and unit tests
+- Integration tests against a disposable Postgres 16 service (`slotly_test`)
+- Production build (`prisma migrate deploy` + `next build`) against a separate `slotly_ci` database
+
+`.github/workflows/dependency-review.yml` fails a pull request that introduces a high-severity vulnerable dependency. It first probes the repository dependency graph and skips with a warning while the graph is unavailable, so a repository setting cannot turn every pull request red. Once `Settings > Code security > Dependency graph` is on, the gate starts enforcing automatically.
+
+Once the first run is green, add `Verify` and `Dependency review` as required status checks in the `main` ruleset. Both workflows have read-only repository permissions.
 
 ### End-to-end tests
 
