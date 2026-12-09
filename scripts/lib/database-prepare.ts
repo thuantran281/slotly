@@ -1,8 +1,8 @@
-import { execFileSync, type ExecFileSyncOptions } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync, type ExecFileSyncOptions } from 'node:child_process';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 
-import { checkSeedTarget } from "../../src/lib/seed-guard";
+import { checkSeedTarget } from '../../src/lib/seed-guard';
 
 /**
  * Shared setup for disposable databases. `prisma migrate deploy` reads `.env`,
@@ -12,18 +12,18 @@ import { checkSeedTarget } from "../../src/lib/seed-guard";
 
 export const prismaCli = join(
   process.cwd(),
-  "node_modules",
-  "prisma",
-  "build",
-  "index.js",
+  'node_modules',
+  'prisma',
+  'build',
+  'index.js',
 );
 
 export const tsxCli = join(
   process.cwd(),
-  "node_modules",
-  "tsx",
-  "dist",
-  "cli.mjs",
+  'node_modules',
+  'tsx',
+  'dist',
+  'cli.mjs',
 );
 
 // Run the CLIs through Node instead of `npx`, which is a `.cmd` shim on Windows
@@ -34,7 +34,7 @@ export function runNode(
   options: ExecFileSyncOptions = {},
 ): void {
   execFileSync(process.execPath, [script, ...args], {
-    stdio: "inherit",
+    stdio: 'inherit',
     ...options,
   });
 }
@@ -75,22 +75,26 @@ export function requireSafeTarget(
 
 /** Drops the public schema, recreates it, and applies every migration. */
 export function resetAndMigrate(databaseUrl: string): void {
-  runNode(prismaCli, ["db", "execute", "--url", databaseUrl, "--stdin"], {
-    input: "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;",
-    stdio: ["pipe", "ignore", "inherit"],
+  runNode(prismaCli, ['db', 'execute', '--url', databaseUrl, '--stdin'], {
+    input: 'DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;',
+    stdio: ['pipe', 'ignore', 'inherit'],
   });
 
-  const migrationsDir = join(process.cwd(), "prisma", "migrations");
+  const migrationsDir = join(process.cwd(), 'prisma', 'migrations');
   const migrations = readdirSync(migrationsDir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort();
 
   for (const name of migrations) {
-    const file = join(migrationsDir, name, "migration.sql");
+    const file = join(migrationsDir, name, 'migration.sql');
     if (!existsSync(file)) continue;
-    runNode(prismaCli, ["db", "execute", "--url", databaseUrl, "--file", file], {
-      stdio: ["ignore", "ignore", "inherit"],
-    });
+    runNode(
+      prismaCli,
+      ['db', 'execute', '--url', databaseUrl, '--file', file],
+      {
+        stdio: ['ignore', 'ignore', 'inherit'],
+      },
+    );
   }
 }

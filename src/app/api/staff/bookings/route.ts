@@ -1,10 +1,17 @@
-import { NextResponse } from "next/server";
-import { requireSession } from "@/lib/auth";
-import { listStaffBookings } from "@/server/staff-bookings";
-import { drainEmailOutbox } from "@/server/email-outbox";
-import { apiErrorResponse } from "@/server/api-error";
+import { NextResponse } from 'next/server';
+import { requireSession } from '@/lib/auth';
+import { listStaffBookings } from '@/server/staff-bookings';
+import { drainEmailOutbox } from '@/server/email-outbox';
+import { apiErrorResponse } from '@/server/api-error';
 
-const ALLOWED_STATUSES = ["PENDING", "CONFIRMED", "IN_PROGRESS", "CANCELLED", "COMPLETED", "NO_SHOW"] as const;
+const ALLOWED_STATUSES = [
+  'PENDING',
+  'CONFIRMED',
+  'IN_PROGRESS',
+  'CANCELLED',
+  'COMPLETED',
+  'NO_SHOW',
+] as const;
 
 function parseDate(value: string | null) {
   if (!value) return undefined;
@@ -27,13 +34,17 @@ export async function GET(request: Request) {
     await drainEmailOutbox({ limit: 5 });
     const { searchParams } = new URL(request.url);
     const bookings = await listStaffBookings(session, {
-      from: parseDate(searchParams.get("from")),
-      to: parseDate(searchParams.get("to")),
-      stylistId: searchParams.get("stylistId") || undefined,
-      status: parseStatus(searchParams.get("status")),
+      from: parseDate(searchParams.get('from')),
+      to: parseDate(searchParams.get('to')),
+      stylistId: searchParams.get('stylistId') || undefined,
+      status: parseStatus(searchParams.get('status')),
     });
     return NextResponse.json({ bookings });
   } catch (error) {
-    return apiErrorResponse(error, { source: "staff-bookings:list", method: "GET", path: "/api/staff/bookings" });
+    return apiErrorResponse(error, {
+      source: 'staff-bookings:list',
+      method: 'GET',
+      path: '/api/staff/bookings',
+    });
   }
 }

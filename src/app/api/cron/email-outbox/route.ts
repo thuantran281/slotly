@@ -1,11 +1,8 @@
-import { NextResponse } from "next/server";
-import {
-  processEmailOutbox,
-  pruneSentEmails,
-} from "@/server/email-outbox";
-import { reportError } from "@/server/report-error";
+import { NextResponse } from 'next/server';
+import { processEmailOutbox, pruneSentEmails } from '@/server/email-outbox';
+import { reportError } from '@/server/report-error';
 
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 /**
@@ -17,13 +14,13 @@ export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
 
   if (secret) {
-    const authorization = request.headers.get("authorization");
+    const authorization = request.headers.get('authorization');
     if (authorization !== `Bearer ${secret}`) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-  } else if (process.env.NODE_ENV === "production") {
+  } else if (process.env.NODE_ENV === 'production') {
     return NextResponse.json(
-      { error: "CRON_SECRET is not configured" },
+      { error: 'CRON_SECRET is not configured' },
       { status: 503 },
     );
   }
@@ -33,18 +30,15 @@ export async function GET(request: Request) {
     const pruned = await pruneSentEmails();
     return NextResponse.json(
       { ...result, pruned },
-      { headers: { "Cache-Control": "no-store" } },
+      { headers: { 'Cache-Control': 'no-store' } },
     );
   } catch (error) {
     void reportError({
-      source: "email-outbox:cron",
+      source: 'email-outbox:cron',
       error,
-      method: "GET",
-      path: "/api/cron/email-outbox",
+      method: 'GET',
+      path: '/api/cron/email-outbox',
     });
-    return NextResponse.json(
-      { error: "Email outbox failed" },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: 'Email outbox failed' }, { status: 500 });
   }
 }

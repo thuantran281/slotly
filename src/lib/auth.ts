@@ -1,9 +1,9 @@
-import { SignJWT, jwtVerify } from "jose";
-import { cookies } from "next/headers";
+import { SignJWT, jwtVerify } from 'jose';
+import { cookies } from 'next/headers';
 
-export const SESSION_COOKIE = "slotly_session";
+export const SESSION_COOKIE = 'slotly_session';
 
-export type Role = "OWNER" | "STYLIST";
+export type Role = 'OWNER' | 'STYLIST';
 
 export type SessionUser = {
   id: string;
@@ -24,28 +24,30 @@ export class AuthError extends Error {
 
 function secret() {
   const value = process.env.SESSION_SECRET;
-  if (!value) throw new Error("SESSION_SECRET is not set");
+  if (!value) throw new Error('SESSION_SECRET is not set');
   return new TextEncoder().encode(value);
 }
 
 export async function createSessionToken(user: SessionUser) {
   return new SignJWT({ ...user })
-    .setProtectedHeader({ alg: "HS256" })
+    .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
-    .setExpirationTime("7d")
+    .setExpirationTime('7d')
     .sign(secret());
 }
 
-export async function readSessionToken(token: string): Promise<SessionUser | null> {
+export async function readSessionToken(
+  token: string,
+): Promise<SessionUser | null> {
   try {
     const { payload } = await jwtVerify(token, secret());
     const role = payload.role;
-    if (role !== "OWNER" && role !== "STYLIST") return null;
+    if (role !== 'OWNER' && role !== 'STYLIST') return null;
     if (
-      typeof payload.id !== "string" ||
-      typeof payload.email !== "string" ||
-      typeof payload.name !== "string" ||
-      typeof payload.businessId !== "string"
+      typeof payload.id !== 'string' ||
+      typeof payload.email !== 'string' ||
+      typeof payload.name !== 'string' ||
+      typeof payload.businessId !== 'string'
     ) {
       return null;
     }
@@ -55,7 +57,8 @@ export async function readSessionToken(token: string): Promise<SessionUser | nul
       name: payload.name,
       role,
       businessId: payload.businessId,
-      stylistId: typeof payload.stylistId === "string" ? payload.stylistId : null,
+      stylistId:
+        typeof payload.stylistId === 'string' ? payload.stylistId : null,
     };
   } catch {
     return null;
@@ -71,27 +74,30 @@ export async function getSession(): Promise<SessionUser | null> {
 
 export async function requireSession(): Promise<SessionUser> {
   const session = await getSession();
-  if (!session) throw new AuthError(401, "Unauthorized");
+  if (!session) throw new AuthError(401, 'Unauthorized');
   return session;
 }
 
 export async function requireRole(role: Role): Promise<SessionUser> {
   const session = await requireSession();
-  if (session.role !== role) throw new AuthError(403, "Forbidden");
+  if (session.role !== role) throw new AuthError(403, 'Forbidden');
   return session;
 }
 
 export async function requireOwner(): Promise<SessionUser> {
-  return requireRole("OWNER");
+  return requireRole('OWNER');
 }
 
-export function canAccessStylist(session: SessionUser, stylistId: string): boolean {
-  if (session.role === "OWNER") return session.businessId.length > 0;
+export function canAccessStylist(
+  session: SessionUser,
+  stylistId: string,
+): boolean {
+  if (session.role === 'OWNER') return session.businessId.length > 0;
   return session.stylistId === stylistId;
 }
 
 export function assertStylistAccess(session: SessionUser, stylistId: string) {
   if (!canAccessStylist(session, stylistId)) {
-    throw new AuthError(403, "Forbidden");
+    throw new AuthError(403, 'Forbidden');
   }
 }

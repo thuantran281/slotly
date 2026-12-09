@@ -1,4 +1,4 @@
-const base = process.env.BASE_URL ?? "http://localhost:3000";
+const base = process.env.BASE_URL ?? 'http://localhost:3000';
 
 async function check(path, validate = () => null) {
   const url = new URL(path, base);
@@ -10,8 +10,10 @@ async function check(path, validate = () => null) {
       return;
     }
 
-    const contentType = response.headers.get("content-type") ?? "";
-    const body = contentType.includes("application/json") ? await response.json() : await response.text();
+    const contentType = response.headers.get('content-type') ?? '';
+    const body = contentType.includes('application/json')
+      ? await response.json()
+      : await response.text();
     const problem = validate(body);
     if (problem) {
       console.error(`FAIL ${url.toString()} -> ${problem}`);
@@ -26,10 +28,13 @@ async function check(path, validate = () => null) {
   }
 }
 
-await check("/");
-await check("/api/health", (body) => (body?.ok === true ? null : "unexpected health payload"));
-await check(
-  "/api/public/fade-and-co/services",
-  (body) => (Array.isArray(body?.services) && body.services.length > 0 ? null : "no services returned"),
+await check('/');
+await check('/api/health', (body) =>
+  body?.ok === true ? null : 'unexpected health payload',
 );
-await check("/book/fade-and-co");
+await check('/api/public/fade-and-co/services', (body) =>
+  Array.isArray(body?.services) && body.services.length > 0
+    ? null
+    : 'no services returned',
+);
+await check('/book/fade-and-co');

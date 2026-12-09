@@ -1,4 +1,4 @@
-import { BookingFlow } from "./booking-flow";
+import { BookingFlow } from './booking-flow';
 
 export default async function BookPage({
   params,

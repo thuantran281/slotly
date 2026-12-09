@@ -1,9 +1,9 @@
-import { DateTime } from "luxon";
-import { Resend } from "resend";
+import { DateTime } from 'luxon';
+import { Resend } from 'resend';
 
-import { absoluteUrl } from "@/lib/site-url";
-import { businessZone } from "@/lib/timezone";
-import { reportError } from "@/server/report-error";
+import { absoluteUrl } from '@/lib/site-url';
+import { businessZone } from '@/lib/timezone';
+import { reportError } from '@/server/report-error';
 
 type BookingEmailBase = {
   businessName: string;
@@ -85,11 +85,11 @@ function emailConfig(): { apiKey: string; from: string } | null {
 }
 
 function reportMissingConfig(detail: string): void {
-  if (process.env.NODE_ENV !== "production") return;
+  if (process.env.NODE_ENV !== 'production') return;
   void reportError({
-    source: "email:config",
+    source: 'email:config',
     message:
-      "booking email skipped: missing RESEND_API_KEY or BOOKING_FROM_EMAIL",
+      'booking email skipped: missing RESEND_API_KEY or BOOKING_FROM_EMAIL',
     detail,
   });
 }
@@ -109,9 +109,9 @@ export async function deliverComposedEmail(
   if (!config) {
     const detail = email.bookingId
       ? `booking ${email.bookingId}`
-      : "no booking";
+      : 'no booking';
     reportMissingConfig(detail);
-    if (process.env.NODE_ENV === "production") {
+    if (process.env.NODE_ENV === 'production') {
       throw new Error(`Email is not configured (${email.kind})`);
     }
     console.log(`[email] dev ${email.kind}`, {
@@ -141,24 +141,24 @@ export function composeBookingConfirmation(
   const manageUrl = absoluteUrl(input.managePath);
 
   return {
-    kind: "booking confirmation",
+    kind: 'booking confirmation',
     bookingId: input.bookingId,
     to: [input.to],
     subject: `Your booking at ${input.businessName}`,
     text: [
       `Hi ${input.customerName},`,
-      "",
+      '',
       `Your booking at ${input.businessName} is confirmed.`,
-      "",
+      '',
       `Service: ${input.serviceName}`,
       `Stylist: ${input.stylistName}`,
       `When: ${formatStartsAt(input.startsAt, input.timezone)}`,
-      "",
-      "Manage or cancel your booking here:",
+      '',
+      'Manage or cancel your booking here:',
       manageUrl,
-      "",
-      "Treat this link like a password. Anyone with it can manage this booking.",
-    ].join("\n"),
+      '',
+      'Treat this link like a password. Anyone with it can manage this booking.',
+    ].join('\n'),
     dev: { manageUrl },
   };
 }
@@ -171,16 +171,16 @@ export function buildBookingCancellation(
     subject: `Your booking at ${input.businessName} was cancelled`,
     text: [
       `Hi ${input.customerName},`,
-      "",
+      '',
       `Your booking at ${input.businessName} has been cancelled.`,
-      "",
+      '',
       `Service: ${input.serviceName}`,
       `Stylist: ${input.stylistName}`,
       `Was: ${formatStartsAt(input.startsAt, input.timezone)}`,
-      "",
-      "Want to book again?",
+      '',
+      'Want to book again?',
       rebookUrl,
-    ].join("\n"),
+    ].join('\n'),
   };
 }
 
@@ -191,7 +191,7 @@ export function composeBookingCancellation(
   const { subject, text } = buildBookingCancellation(input, rebookUrl);
 
   return {
-    kind: "booking cancellation",
+    kind: 'booking cancellation',
     bookingId: input.bookingId,
     to: [input.to],
     subject,
@@ -208,19 +208,19 @@ export function buildBookingReschedule(
     subject: `Your booking at ${input.businessName} has moved`,
     text: [
       `Hi ${input.customerName},`,
-      "",
+      '',
       `Your booking at ${input.businessName} has been moved.`,
-      "",
+      '',
       `Service: ${input.serviceName}`,
       `Stylist: ${input.stylistName}`,
       `Was: ${formatStartsAt(input.previousStartsAt, input.timezone)}`,
       `Now: ${formatStartsAt(input.startsAt, input.timezone)}`,
-      "",
-      "Manage or cancel your booking here:",
+      '',
+      'Manage or cancel your booking here:',
       manageUrl,
-      "",
-      "Treat this link like a password. Anyone with it can manage this booking.",
-    ].join("\n"),
+      '',
+      'Treat this link like a password. Anyone with it can manage this booking.',
+    ].join('\n'),
   };
 }
 
@@ -231,7 +231,7 @@ export function composeBookingReschedule(
   const { subject, text } = buildBookingReschedule(input, manageUrl);
 
   return {
-    kind: "booking reschedule",
+    kind: 'booking reschedule',
     bookingId: input.bookingId,
     to: [input.to],
     subject,
@@ -257,7 +257,7 @@ function customerLines(input: CustomerContact): string[] {
   ];
 
   if (input.customerPhone) lines.push(`Phone: ${input.customerPhone}`);
-  if (input.notes) lines.push("", `Notes: ${input.notes}`);
+  if (input.notes) lines.push('', `Notes: ${input.notes}`);
 
   return lines;
 }
@@ -272,20 +272,20 @@ export function buildStaffNotification(
 ): { subject: string; text: string } {
   const lines = [
     `New booking at ${input.businessName}.`,
-    "",
+    '',
     `Service: ${input.serviceName}`,
     `Stylist: ${input.stylistName}`,
     `When: ${formatStartsAt(input.startsAt, input.timezone)}`,
-    "",
+    '',
     ...customerLines(input),
-    "",
-    "Open the dashboard:",
+    '',
+    'Open the dashboard:',
     dashboardUrl,
   ];
 
   return {
     subject: `New booking: ${input.customerName} - ${input.serviceName}`,
-    text: lines.join("\n"),
+    text: lines.join('\n'),
   };
 }
 
@@ -296,7 +296,7 @@ export function composeStaffBookingNotification(
   const { subject, text } = buildStaffNotification(input, dashboardUrl);
 
   return {
-    kind: "staff notification",
+    kind: 'staff notification',
     bookingId: input.bookingId,
     to: input.to,
     subject,
@@ -313,16 +313,16 @@ export function buildStaffCancellation(
     subject: `Booking cancelled: ${input.customerName} - ${input.serviceName}`,
     text: [
       `A booking at ${input.businessName} was cancelled.`,
-      "",
+      '',
       `Service: ${input.serviceName}`,
       `Stylist: ${input.stylistName}`,
       `Was: ${formatStartsAt(input.startsAt, input.timezone)}`,
-      "",
+      '',
       ...customerLines(input),
-      "",
-      "Open the dashboard:",
+      '',
+      'Open the dashboard:',
       dashboardUrl,
-    ].join("\n"),
+    ].join('\n'),
   };
 }
 
@@ -334,17 +334,17 @@ export function buildStaffReschedule(
     subject: `Booking moved: ${input.customerName} - ${input.serviceName}`,
     text: [
       `A booking at ${input.businessName} was rescheduled.`,
-      "",
+      '',
       `Service: ${input.serviceName}`,
       `Stylist: ${input.stylistName}`,
       `Was: ${formatStartsAt(input.previousStartsAt, input.timezone)}`,
       `Now: ${formatStartsAt(input.startsAt, input.timezone)}`,
-      "",
+      '',
       ...customerLines(input),
-      "",
-      "Open the dashboard:",
+      '',
+      'Open the dashboard:',
       dashboardUrl,
-    ].join("\n"),
+    ].join('\n'),
   };
 }
 
@@ -355,7 +355,7 @@ export function composeStaffBookingCancellation(
   const { subject, text } = buildStaffCancellation(input, dashboardUrl);
 
   return {
-    kind: "staff cancellation",
+    kind: 'staff cancellation',
     bookingId: input.bookingId,
     to: input.to,
     subject,
@@ -371,7 +371,7 @@ export function composeStaffBookingReschedule(
   const { subject, text } = buildStaffReschedule(input, dashboardUrl);
 
   return {
-    kind: "staff reschedule",
+    kind: 'staff reschedule',
     bookingId: input.bookingId,
     to: input.to,
     subject,

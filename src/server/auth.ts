@@ -1,9 +1,12 @@
-import bcrypt from "bcryptjs";
-import { prisma } from "@/lib/db";
+import bcrypt from 'bcryptjs';
+import { prisma } from '@/lib/db';
 
-import type { SessionUser } from "@/lib/auth";
+import type { SessionUser } from '@/lib/auth';
 
-export async function authenticateStaff(email: string, password: string): Promise<SessionUser | null> {
+export async function authenticateStaff(
+  email: string,
+  password: string,
+): Promise<SessionUser | null> {
   const user = await prisma.user.findUnique({
     where: { email: email.trim().toLowerCase() },
     select: {

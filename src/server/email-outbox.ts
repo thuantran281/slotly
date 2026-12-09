@@ -1,10 +1,7 @@
-import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/db";
-import {
-  deliverComposedEmail,
-  type ComposedEmail,
-} from "@/server/email";
-import { reportError } from "@/server/report-error";
+import { Prisma } from '@prisma/client';
+import { prisma } from '@/lib/db';
+import { deliverComposedEmail, type ComposedEmail } from '@/server/email';
+import { reportError } from '@/server/report-error';
 
 /** Emails are retried with a widening gap, then left FAILED for inspection. */
 export const MAX_EMAIL_ATTEMPTS = 6;
@@ -22,10 +19,7 @@ const LOCK_TIMEOUT_MS = 10 * 60_000;
 const MAX_BATCH = 50;
 
 export function retryDelayMs(attempts: number): number {
-  const index = Math.min(
-    Math.max(attempts - 1, 0),
-    RETRY_DELAYS_MS.length - 1,
-  );
+  const index = Math.min(Math.max(attempts - 1, 0), RETRY_DELAYS_MS.length - 1);
   return RETRY_DELAYS_MS[index];
 }
 
@@ -103,7 +97,7 @@ async function claimEmails(
     const ids = due.map((row) => row.id);
     await tx.emailOutbox.updateMany({
       where: { id: { in: ids } },
-      data: { status: "PROCESSING", lockedAt: now },
+      data: { status: 'PROCESSING', lockedAt: now },
     });
 
     return tx.emailOutbox.findMany({
@@ -131,12 +125,14 @@ export type EmailOutboxResult = {
  * Delivers due emails. `deliver` is injectable so tests can simulate failures
  * without touching Resend.
  */
-export async function processEmailOutbox(options: {
-  now?: Date;
-  limit?: number;
-  bookingId?: string;
-  deliver?: (email: ComposedEmail) => Promise<void>;
-} = {}): Promise<EmailOutboxResult> {
+export async function processEmailOutbox(
+  options: {
+    now?: Date;
+    limit?: number;
+    bookingId?: string;
+    deliver?: (email: ComposedEmail) => Promise<void>;
+  } = {},
+): Promise<EmailOutboxResult> {
   const now = options.now ?? new Date();
   const limit = Math.min(Math.max(options.limit ?? 10, 1), MAX_BATCH);
   const deliver = options.deliver ?? deliverComposedEmail;
@@ -156,7 +152,7 @@ export async function processEmailOutbox(options: {
       await prisma.emailOutbox.update({
         where: { id: email.id },
         data: {
-          status: "SENT",
+          status: 'SENT',
           attempts: email.attempts + 1,
           lockedAt: null,
           lastError: null,
@@ -170,10 +166,13 @@ export async function processEmailOutbox(options: {
       await prisma.emailOutbox.update({
         where: { id: email.id },
         data: {
-          status: exhausted ? "FAILED" : "PENDING",
+          status: exhausted ? 'FAILED' : 'PENDING',
           attempts,
           lockedAt: null,
-          lastError: (error instanceof Error ? error.message : String(error)).slice(0, 500),
+          lastError: (error instanceof Error
+            ? error.message
+            : String(error)
+          ).slice(0, 500),
           nextAttemptAt: exhausted
             ? now
             : new Date(now.getTime() + retryDelayMs(attempts)),
@@ -192,7 +191,7 @@ export async function processEmailOutbox(options: {
           `attempt ${attempts}/${MAX_EMAIL_ATTEMPTS}`,
         ]
           .filter(Boolean)
-          .join(" "),
+          .join(' '),
         now,
       });
     }
@@ -211,7 +210,7 @@ export async function pruneSentEmails(
 ): Promise<number> {
   const cutoff = new Date(now.getTime() - retentionDays * 24 * 60 * 60_000);
   const { count } = await prisma.emailOutbox.deleteMany({
-    where: { status: "SENT", updatedAt: { lt: cutoff } },
+    where: { status: 'SENT', updatedAt: { lt: cutoff } },
   });
   return count;
 }
@@ -220,14 +219,16 @@ export async function pruneSentEmails(
  * Best-effort kick used by request handlers and the cron route. Never throws:
  * a delivery problem must not turn a successful booking into an error.
  */
-export async function drainEmailOutbox(options: {
-  limit?: number;
-  bookingId?: string;
-} = {}): Promise<EmailOutboxResult | null> {
+export async function drainEmailOutbox(
+  options: {
+    limit?: number;
+    bookingId?: string;
+  } = {},
+): Promise<EmailOutboxResult | null> {
   try {
     return await processEmailOutbox(options);
   } catch (error) {
-    void reportError({ source: "email-outbox:drain", error });
+    void reportError({ source: 'email-outbox:drain', error });
     return null;
   }
 }

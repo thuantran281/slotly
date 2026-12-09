@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
+import type { ReactNode } from 'react';
 
 /** Skeleton placeholder shown while a panel's data is loading. */
 export function LoadingBlock({
-  label = "Loading",
+  label = 'Loading',
   rows = 3,
 }: {
   label?: string;
@@ -36,10 +36,14 @@ export function EmptyState({
     <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-6 py-8 text-center">
       <p className="text-sm font-medium text-zinc-700">{title}</p>
       {description ? (
-        <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500">{description}</p>
+        <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500">
+          {description}
+        </p>
       ) : null}
       {children ? (
-        <div className="mt-4 flex flex-wrap justify-center gap-2">{children}</div>
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          {children}
+        </div>
       ) : null}
     </div>
   );
@@ -47,7 +51,7 @@ export function EmptyState({
 
 /** Inline error with an optional retry action. */
 export function ErrorState({
-  title = "Something went wrong",
+  title = 'Something went wrong',
   message,
   onRetry,
 }: {
@@ -61,7 +65,9 @@ export function ErrorState({
       className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
     >
       <p className="font-medium">{title}</p>
-      {message ? <p className="mt-1 break-words text-red-600">{message}</p> : null}
+      {message ? (
+        <p className="mt-1 break-words text-red-600">{message}</p>
+      ) : null}
       {onRetry ? (
         <button
           type="button"

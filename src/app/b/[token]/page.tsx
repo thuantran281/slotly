@@ -1,4 +1,4 @@
-import { ManageBooking } from "./manage-booking";
+import { ManageBooking } from './manage-booking';
 
 export default async function ManageBookingPage({
   params,

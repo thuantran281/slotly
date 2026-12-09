@@ -11,7 +11,13 @@
  * - `NODE_ENV=production` is always refused.
  */
 
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"]);
+const LOCAL_HOSTS = new Set([
+  'localhost',
+  '127.0.0.1',
+  '::1',
+  '[::1]',
+  '0.0.0.0',
+]);
 
 export type SeedGuardDecision =
   | { allowed: true; target: string; message: string }
@@ -21,11 +27,11 @@ export type SeedGuardDecision =
 export function describeDatabaseTarget(databaseUrl: string): string {
   try {
     const url = new URL(databaseUrl);
-    const database = url.pathname.replace(/^\//, "") || "(default)";
-    const port = url.port ? `:${url.port}` : "";
+    const database = url.pathname.replace(/^\//, '') || '(default)';
+    const port = url.port ? `:${url.port}` : '';
     return `${url.hostname}${port}/${database}`;
   } catch {
-    return "(unparseable DATABASE_URL)";
+    return '(unparseable DATABASE_URL)';
   }
 }
 
@@ -39,7 +45,7 @@ function isLocalTarget(databaseUrl: string): boolean {
 
 function isConfirmed(value: string | undefined): boolean {
   if (!value) return false;
-  return ["1", "true"].includes(value.trim().toLowerCase());
+  return ['1', 'true'].includes(value.trim().toLowerCase());
 }
 
 export function checkSeedTarget(input: {
@@ -50,14 +56,14 @@ export function checkSeedTarget(input: {
   if (!input.databaseUrl) {
     return {
       allowed: false,
-      target: "(unset)",
-      message: "Refusing to seed: DATABASE_URL is not set.",
+      target: '(unset)',
+      message: 'Refusing to seed: DATABASE_URL is not set.',
     };
   }
 
   const target = describeDatabaseTarget(input.databaseUrl);
 
-  if (input.nodeEnv === "production") {
+  if (input.nodeEnv === 'production') {
     return {
       allowed: false,
       target,
@@ -79,9 +85,9 @@ export function checkSeedTarget(input: {
       target,
       message: [
         `Refusing to seed remote database ${target}: this deletes every row.`,
-        "Point DATABASE_URL at a disposable database, or re-run with",
-        "SEED_ALLOW_DESTRUCTIVE=1 if you are sure.",
-      ].join(" "),
+        'Point DATABASE_URL at a disposable database, or re-run with',
+        'SEED_ALLOW_DESTRUCTIVE=1 if you are sure.',
+      ].join(' '),
     };
   }
 

@@ -1,8 +1,8 @@
-import { z } from "zod";
+import { z } from 'zod';
 
 const isoDate = z
   .string()
-  .refine((value) => !Number.isNaN(Date.parse(value)), "Invalid ISO date")
+  .refine((value) => !Number.isNaN(Date.parse(value)), 'Invalid ISO date')
   .transform((value) => new Date(value));
 
 export const availabilityQuerySchema = z.object({
@@ -27,19 +27,21 @@ export const createBookingSchema = z.object({
       .trim()
       .max(40)
       .optional()
-      .transform((value) => (value === "" ? undefined : value)),
+      .transform((value) => (value === '' ? undefined : value)),
   }),
   notes: z
     .string()
     .trim()
     .max(1000)
     .optional()
-    .transform((value) => (value === "" ? undefined : value)),
+    .transform((value) => (value === '' ? undefined : value)),
 });
 
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;
 
-const timeHHMM = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, "Use HH:MM 24h format");
+const timeHHMM = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Use HH:MM 24h format');
 
 export const serviceInputSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -49,36 +51,58 @@ export const serviceInputSchema = z.object({
   isActive: z.boolean().optional().default(true),
 });
 
-export const servicePatchSchema = serviceInputSchema.partial().refine((v) => Object.keys(v).length > 0, {
-  message: "At least one field required",
-});
+export const servicePatchSchema = serviceInputSchema
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, {
+    message: 'At least one field required',
+  });
 
 export const stylistInputSchema = z.object({
   name: z.string().trim().min(1).max(120),
-  color: z.string().trim().regex(/^#([0-9a-fA-F]{6})$/, "Use #RRGGBB"),
+  color: z
+    .string()
+    .trim()
+    .regex(/^#([0-9a-fA-F]{6})$/, 'Use #RRGGBB'),
   isActive: z.boolean().optional().default(true),
 });
 
-export const stylistPatchSchema = stylistInputSchema.partial().refine((v) => Object.keys(v).length > 0, {
-  message: "At least one field required",
-});
+export const stylistPatchSchema = stylistInputSchema
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, {
+    message: 'At least one field required',
+  });
 
 export const stylistServicesSchema = z.object({
   serviceIds: z.array(z.string().min(1)),
 });
 
-export const availabilityRuleSchema = z.object({
-  weekday: z.number().int().min(0).max(6),
-  startTime: timeHHMM,
-  endTime: timeHHMM,
-}).refine((v) => v.startTime < v.endTime, { message: "startTime must be before endTime", path: ["endTime"] });
+export const availabilityRuleSchema = z
+  .object({
+    weekday: z.number().int().min(0).max(6),
+    startTime: timeHHMM,
+    endTime: timeHHMM,
+  })
+  .refine((v) => v.startTime < v.endTime, {
+    message: 'startTime must be before endTime',
+    path: ['endTime'],
+  });
 
 export const availabilityPutSchema = z.object({
   rules: z.array(availabilityRuleSchema),
 });
 
-export const timeOffInputSchema = z.object({
-  startsAt: isoDate,
-  endsAt: isoDate,
-  reason: z.string().trim().max(200).optional().transform((v) => (v === "" ? undefined : v)),
-}).refine((v) => v.startsAt < v.endsAt, { message: "startsAt must be before endsAt", path: ["endsAt"] });
+export const timeOffInputSchema = z
+  .object({
+    startsAt: isoDate,
+    endsAt: isoDate,
+    reason: z
+      .string()
+      .trim()
+      .max(200)
+      .optional()
+      .transform((v) => (v === '' ? undefined : v)),
+  })
+  .refine((v) => v.startsAt < v.endsAt, {
+    message: 'startsAt must be before endsAt',
+    path: ['endsAt'],
+  });

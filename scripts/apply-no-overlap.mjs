@@ -1,4 +1,4 @@
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -16,7 +16,7 @@ try {
       tsrange("startsAt", "blockedUntil", '[)') WITH &&
     ) WHERE (status IN ('PENDING', 'CONFIRMED', 'IN_PROGRESS'));
   `);
-  console.log("no_overlap constraint ensured");
+  console.log('no_overlap constraint ensured');
 } finally {
   await prisma.$disconnect();
 }

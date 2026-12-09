@@ -8,7 +8,7 @@
  * content and `blocked-uri` can be enormous.
  */
 
-import { sanitizeMessage, scrubPath } from "./error-report";
+import { sanitizeMessage, scrubPath } from './error-report';
 
 export type CspViolation = {
   /** The directive that was violated, e.g. `script-src-elem`. */
@@ -25,11 +25,11 @@ const MAX_URI = 200;
 const MAX_DIRECTIVE = 80;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function text(value: unknown, max = MAX_URI): string | undefined {
-  if (typeof value !== "string") return undefined;
+  if (typeof value !== 'string') return undefined;
   const clean = sanitizeMessage(value, max);
   return clean || undefined;
 }
@@ -53,11 +53,11 @@ function path(value: unknown): string | undefined {
 function fromLegacy(report: Record<string, unknown>): CspViolation {
   return {
     directive:
-      text(report["effective-directive"], MAX_DIRECTIVE) ??
-      text(report["violated-directive"], MAX_DIRECTIVE) ??
-      "unknown",
-    blockedUri: text(report["blocked-uri"]),
-    documentPath: path(report["document-uri"]),
+      text(report['effective-directive'], MAX_DIRECTIVE) ??
+      text(report['violated-directive'], MAX_DIRECTIVE) ??
+      'unknown',
+    blockedUri: text(report['blocked-uri']),
+    documentPath: path(report['document-uri']),
     disposition: text(report.disposition, 20),
   };
 }
@@ -67,7 +67,7 @@ function fromModern(report: Record<string, unknown>): CspViolation {
     directive:
       text(report.effectiveDirective, MAX_DIRECTIVE) ??
       text(report.violatedDirective, MAX_DIRECTIVE) ??
-      "unknown",
+      'unknown',
     blockedUri: text(report.blockedURL),
     documentPath: path(report.documentURL),
     disposition: text(report.disposition, 20),
@@ -82,13 +82,13 @@ export function parseCspReports(input: unknown): CspViolation[] {
   for (const item of items.slice(0, 5)) {
     if (!isRecord(item)) continue;
 
-    const legacy = item["csp-report"];
+    const legacy = item['csp-report'];
     if (isRecord(legacy)) {
       violations.push(fromLegacy(legacy));
       continue;
     }
 
-    if (item.type === "csp-violation" && isRecord(item.body)) {
+    if (item.type === 'csp-violation' && isRecord(item.body)) {
       violations.push(fromModern(item.body));
     }
   }

@@ -1,7 +1,7 @@
-"use client";
+'use client';
 
-import Link from "next/link";
-import { useEffect } from "react";
+import Link from 'next/link';
+import { useEffect } from 'react';
 
 export default function ErrorPage({
   error,
@@ -43,7 +43,9 @@ export default function ErrorPage({
           </Link>
         </div>
         {error.digest ? (
-          <p className="mt-4 text-xs text-zinc-400">Reference: {error.digest}</p>
+          <p className="mt-4 text-xs text-zinc-400">
+            Reference: {error.digest}
+          </p>
         ) : null}
       </div>
     </main>

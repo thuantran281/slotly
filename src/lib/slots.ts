@@ -1,5 +1,5 @@
-import { DateTime } from "luxon";
-import { businessZone, toLocalISO, toRuleWeekday } from "./timezone";
+import { DateTime } from 'luxon';
+import { businessZone, toLocalISO, toRuleWeekday } from './timezone';
 
 export interface SlotService {
   durationMin: number;
@@ -91,10 +91,12 @@ function overlaps(aStart: number, aEnd: number, bStart: number, bEnd: number) {
 export function getAvailableSlots(query: SlotQuery): Slot[] {
   const zone = businessZone(query.timezone);
   const leadMs = (query.leadTimeMin ?? DEFAULTS.leadTimeMin) * 60_000;
-  const advanceMs = (query.maxAdvanceDays ?? DEFAULTS.maxAdvanceDays) * 86_400_000;
+  const advanceMs =
+    (query.maxAdvanceDays ?? DEFAULTS.maxAdvanceDays) * 86_400_000;
   const stepMs = (query.slotIntervalMin ?? DEFAULTS.slotIntervalMin) * 60_000;
   const serviceMs = query.service.durationMin * 60_000;
-  const blockMs = (query.service.durationMin + query.service.bufferAfterMin) * 60_000;
+  const blockMs =
+    (query.service.durationMin + query.service.bufferAfterMin) * 60_000;
 
   const nowMs = query.now.getTime();
   const earliestMs = nowMs + leadMs;
@@ -121,8 +123,8 @@ export function getAvailableSlots(query: SlotQuery): Slot[] {
   const slots: Slot[] = [];
   const seen = new Set<number>();
 
-  let day = DateTime.fromJSDate(query.rangeStart, { zone }).startOf("day");
-  const lastDay = DateTime.fromJSDate(query.rangeEnd, { zone }).startOf("day");
+  let day = DateTime.fromJSDate(query.rangeStart, { zone }).startOf('day');
+  const lastDay = DateTime.fromJSDate(query.rangeEnd, { zone }).startOf('day');
 
   while (day <= lastDay) {
     const weekday = toRuleWeekday(day.weekday);
@@ -175,7 +177,12 @@ export function getAvailableSlots(query: SlotQuery): Slot[] {
 
         if (
           timeOffWindows.some((window) =>
-            overlaps(candidateMs, candidateMs + serviceMs, window.start, window.end),
+            overlaps(
+              candidateMs,
+              candidateMs + serviceMs,
+              window.start,
+              window.end,
+            ),
           )
         ) {
           continue;

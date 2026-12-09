@@ -1,19 +1,21 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from 'next/server';
 
 /**
  * Errors that map to a client-facing response carry a numeric HTTP status
  * (`AuthError`, `OwnerCrudError`, `StaffBookingError`, `BookingError`,
  * `ManageBookingError`). Anything else is treated as an unexpected failure.
  */
-export function isApiError(error: unknown): error is { status: number; message: string } {
-  if (typeof error !== "object" || error === null) return false;
+export function isApiError(
+  error: unknown,
+): error is { status: number; message: string } {
+  if (typeof error !== 'object' || error === null) return false;
   const candidate = error as { status?: unknown; message?: unknown };
   return (
-    typeof candidate.status === "number" &&
+    typeof candidate.status === 'number' &&
     Number.isInteger(candidate.status) &&
     candidate.status >= 400 &&
     candidate.status < 500 &&
-    typeof candidate.message === "string"
+    typeof candidate.message === 'string'
   );
 }
 
@@ -35,9 +37,12 @@ export type ApiErrorContext = {
  */
 export function apiErrorResponse(error: unknown, context: ApiErrorContext) {
   if (isApiError(error)) {
-    return NextResponse.json({ error: error.message }, { status: error.status });
+    return NextResponse.json(
+      { error: error.message },
+      { status: error.status },
+    );
   }
 
   console.error(`${context.method} ${context.path} failed`, error);
-  return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
 }

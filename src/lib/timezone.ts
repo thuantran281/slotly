@@ -1,6 +1,6 @@
-import { DateTime } from "luxon";
+import { DateTime } from 'luxon';
 
-export const DEFAULT_TIMEZONE = "America/New_York";
+export const DEFAULT_TIMEZONE = 'America/New_York';
 
 export function isValidTimeZone(timezone: string): boolean {
   return DateTime.now().setZone(timezone).isValid;

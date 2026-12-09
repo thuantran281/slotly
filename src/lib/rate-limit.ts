@@ -93,12 +93,12 @@ export async function consume(
  * behind a proxy that overwrites it.
  */
 export function clientIp(request: Request): string {
-  const realIp = request.headers.get("x-real-ip")?.trim();
+  const realIp = request.headers.get('x-real-ip')?.trim();
   if (realIp) return realIp;
 
-  const forwarded = request.headers.get("x-forwarded-for");
-  const first = forwarded?.split(",")[0]?.trim();
-  return first || "unknown";
+  const forwarded = request.headers.get('x-forwarded-for');
+  const first = forwarded?.split(',')[0]?.trim();
+  return first || 'unknown';
 }
 
 type Entry = { count: number; expiresAt: number };

@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
-import { NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { createHash } from 'node:crypto';
+import { NextResponse } from 'next/server';
+import { prisma } from '@/lib/db';
 import {
   consume,
   windowFor,
@@ -8,23 +8,23 @@ import {
   type RateLimitRule,
   type RateLimitStore,
   type RateLimitWindow,
-} from "@/lib/rate-limit";
-import { reportError } from "@/server/report-error";
+} from '@/lib/rate-limit';
+import { reportError } from '@/server/report-error';
 
 /**
  * Keeps the namespace (for debugging) but hashes the identifier, so the table
  * does not accumulate raw IP addresses and email addresses.
  */
 function storageKey(key: string): string {
-  const separator = key.indexOf(":");
+  const separator = key.indexOf(':');
   if (separator === -1) {
-    return createHash("sha256").update(key).digest("hex").slice(0, 32);
+    return createHash('sha256').update(key).digest('hex').slice(0, 32);
   }
 
   const namespace = key.slice(0, separator);
-  const digest = createHash("sha256")
+  const digest = createHash('sha256')
     .update(key.slice(separator + 1))
-    .digest("hex")
+    .digest('hex')
     .slice(0, 32);
   return `${namespace}:${digest}`;
 }
@@ -58,9 +58,9 @@ class PrismaRateLimitStore implements RateLimitStore {
     // stays small without needing a cron job.
     if (Math.random() < 0.01) {
       const cutoff = new Date(Date.now() - 24 * 60 * 60_000);
-      void prisma
-        .$executeRaw`DELETE FROM "RateLimitBucket" WHERE "expiresAt" < ${cutoff}`
-        .catch(() => undefined);
+      void prisma.$executeRaw`DELETE FROM "RateLimitBucket" WHERE "expiresAt" < ${cutoff}`.catch(
+        () => undefined,
+      );
     }
 
     return Number(rows[0]?.count ?? 1);
@@ -92,9 +92,9 @@ export async function enforceRateLimit(
     // Not awaited: a database outage should not make every request wait on a
     // webhook before failing open.
     void reportError({
-      source: "rate-limit:store",
+      source: 'rate-limit:store',
       error,
-      detail: `namespace ${key.split(":")[0]}`,
+      detail: `namespace ${key.split(':')[0]}`,
     });
 
     return {
@@ -128,23 +128,23 @@ export async function clearRateLimit(
     await store.reset(windowFor(key, windowMs, now));
   } catch (error) {
     void reportError({
-      source: "rate-limit:reset",
+      source: 'rate-limit:reset',
       error,
-      detail: `namespace ${key.split(":")[0]}`,
+      detail: `namespace ${key.split(':')[0]}`,
     });
   }
 }
 
 export function rateLimitedResponse(result: RateLimitResult): NextResponse {
   return NextResponse.json(
-    { error: "Too many requests. Please try again later." },
+    { error: 'Too many requests. Please try again later.' },
     {
       status: 429,
       headers: {
-        "Retry-After": String(result.retryAfterSec),
-        "X-RateLimit-Limit": String(result.limit),
-        "X-RateLimit-Remaining": String(result.remaining),
-        "X-RateLimit-Reset": String(Math.ceil(result.resetAt.getTime() / 1000)),
+        'Retry-After': String(result.retryAfterSec),
+        'X-RateLimit-Limit': String(result.limit),
+        'X-RateLimit-Remaining': String(result.remaining),
+        'X-RateLimit-Reset': String(Math.ceil(result.resetAt.getTime() / 1000)),
       },
     },
   );

@@ -1,11 +1,11 @@
-import { z } from "zod";
-import { rescheduleBookingByToken } from "@/server/manage-booking";
-import { apiErrorResponse } from "@/server/api-error";
+import { z } from 'zod';
+import { rescheduleBookingByToken } from '@/server/manage-booking';
+import { apiErrorResponse } from '@/server/api-error';
 
 const rescheduleSchema = z.object({
   startsAt: z
     .string()
-    .refine((value) => !Number.isNaN(Date.parse(value)), "Invalid ISO date")
+    .refine((value) => !Number.isNaN(Date.parse(value)), 'Invalid ISO date')
     .transform((value) => new Date(value)),
 });
 
@@ -18,13 +18,13 @@ export async function POST(
   try {
     body = await request.json();
   } catch {
-    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+    return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
   const parsed = rescheduleSchema.safeParse(body);
   if (!parsed.success) {
     return Response.json(
-      { error: "Invalid request", details: parsed.error.flatten() },
+      { error: 'Invalid request', details: parsed.error.flatten() },
       { status: 400 },
     );
   }
@@ -33,6 +33,10 @@ export async function POST(
     const result = await rescheduleBookingByToken(token, parsed.data.startsAt);
     return Response.json(result);
   } catch (error) {
-    return apiErrorResponse(error, { source: "public-bookings:reschedule", method: "POST", path: "/api/public/bookings/[token]/reschedule" });
+    return apiErrorResponse(error, {
+      source: 'public-bookings:reschedule',
+      method: 'POST',
+      path: '/api/public/bookings/[token]/reschedule',
+    });
   }
 }

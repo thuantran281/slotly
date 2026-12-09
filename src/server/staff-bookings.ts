@@ -1,6 +1,6 @@
-import { prisma } from "@/lib/db";
-import { canChangeStatusNow, canTransition } from "@/lib/booking-rules";
-import { assertStylistAccess, type SessionUser } from "@/lib/auth";
+import { prisma } from '@/lib/db';
+import { canChangeStatusNow, canTransition } from '@/lib/booking-rules';
+import { assertStylistAccess, type SessionUser } from '@/lib/auth';
 
 export class StaffBookingError extends Error {
   status: number;
@@ -14,16 +14,25 @@ function forbidIfNotAllowed(session: SessionUser, stylistId: string) {
   try {
     assertStylistAccess(session, stylistId);
   } catch {
-    throw new StaffBookingError(403, "Forbidden");
+    throw new StaffBookingError(403, 'Forbidden');
   }
 }
 
-export async function listStaffBookings(session: SessionUser, params: {
-  from?: Date;
-  to?: Date;
-  stylistId?: string;
-  status?: "PENDING" | "CONFIRMED" | "IN_PROGRESS" | "CANCELLED" | "COMPLETED" | "NO_SHOW";
-}) {
+export async function listStaffBookings(
+  session: SessionUser,
+  params: {
+    from?: Date;
+    to?: Date;
+    stylistId?: string;
+    status?:
+      | 'PENDING'
+      | 'CONFIRMED'
+      | 'IN_PROGRESS'
+      | 'CANCELLED'
+      | 'COMPLETED'
+      | 'NO_SHOW';
+  },
+) {
   const where: any = { businessId: session.businessId };
   if (params.from || params.to) {
     where.startsAt = {};
@@ -32,8 +41,9 @@ export async function listStaffBookings(session: SessionUser, params: {
   }
   if (params.status) where.status = params.status;
 
-  if (session.role === "STYLIST") {
-    if (!session.stylistId) throw new StaffBookingError(403, "Stylist account not linked");
+  if (session.role === 'STYLIST') {
+    if (!session.stylistId)
+      throw new StaffBookingError(403, 'Stylist account not linked');
     where.stylistId = session.stylistId;
   } else if (params.stylistId) {
     where.stylistId = params.stylistId;
@@ -41,7 +51,7 @@ export async function listStaffBookings(session: SessionUser, params: {
 
   const bookings = await prisma.booking.findMany({
     where,
-    orderBy: { startsAt: "asc" },
+    orderBy: { startsAt: 'asc' },
     select: {
       id: true,
       status: true,
@@ -64,19 +74,28 @@ export async function listStaffBookings(session: SessionUser, params: {
 export async function updateStaffBookingStatus(
   session: SessionUser,
   bookingId: string,
-  status: "IN_PROGRESS" | "COMPLETED" | "NO_SHOW",
+  status: 'IN_PROGRESS' | 'COMPLETED' | 'NO_SHOW',
   now = new Date(),
 ) {
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
-    select: { id: true, businessId: true, stylistId: true, status: true, startsAt: true },
+    select: {
+      id: true,
+      businessId: true,
+      stylistId: true,
+      status: true,
+      startsAt: true,
+    },
   });
   if (!booking || booking.businessId !== session.businessId) {
-    throw new StaffBookingError(404, "Booking not found");
+    throw new StaffBookingError(404, 'Booking not found');
   }
   forbidIfNotAllowed(session, booking.stylistId);
   if (!canTransition(booking.status, status)) {
-    throw new StaffBookingError(409, `Cannot transition ${booking.status} to ${status}`);
+    throw new StaffBookingError(
+      409,
+      `Cannot transition ${booking.status} to ${status}`,
+    );
   }
   if (!canChangeStatusNow({ status, startsAt: booking.startsAt, now })) {
     throw new StaffBookingError(409, "This booking hasn't started yet");

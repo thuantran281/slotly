@@ -19,15 +19,15 @@ function getFormatter(timeZone: string): Intl.DateTimeFormat {
   const cached = formatterCache.get(timeZone);
   if (cached) return cached;
 
-  const formatter = new Intl.DateTimeFormat("en-US", {
+  const formatter = new Intl.DateTimeFormat('en-US', {
     timeZone,
     hour12: false,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
   });
   formatterCache.set(timeZone, formatter);
   return formatter;
@@ -37,7 +37,7 @@ function getFormatter(timeZone: string): Intl.DateTimeFormat {
 export function resolveTimeZone(timeZone?: string | null): string {
   if (timeZone) {
     try {
-      new Intl.DateTimeFormat("en-US", { timeZone }).format();
+      new Intl.DateTimeFormat('en-US', { timeZone }).format();
       return timeZone;
     } catch {
       // Invalid zone: fall through to the host zone.
@@ -45,9 +45,9 @@ export function resolveTimeZone(timeZone?: string | null): string {
   }
 
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   } catch {
-    return "UTC";
+    return 'UTC';
   }
 }
 
@@ -65,7 +65,7 @@ function partsInZone(date: Date, timeZone: string): WallTime {
   const values: Record<string, number> = {};
 
   for (const part of parts) {
-    if (part.type === "literal") continue;
+    if (part.type === 'literal') continue;
     values[part.type] = Number(part.value);
   }
 
@@ -98,7 +98,7 @@ function parseDay(day: string): { year: number; month: number; date: number } {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
     throw new RangeError(`Invalid calendar day: ${day}`);
   }
-  const [year, month, date] = day.split("-").map(Number);
+  const [year, month, date] = day.split('-').map(Number);
   return { year, month, date };
 }
 
@@ -107,8 +107,8 @@ export function addDaysToDay(day: string, days: number): string {
   const { year, month, date } = parseDay(day);
   const shifted = new Date(Date.UTC(year, month - 1, date + days));
   const y = shifted.getUTCFullYear();
-  const m = String(shifted.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(shifted.getUTCDate()).padStart(2, "0");
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(shifted.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
 
@@ -131,7 +131,11 @@ function wallTimeCandidates(utcGuess: number, timeZone: string): number[] {
   return [...offsets].map((offset) => utcGuess - offset).sort((a, b) => a - b);
 }
 
-function sameWallTime(timestamp: number, expected: WallTime, timeZone: string): boolean {
+function sameWallTime(
+  timestamp: number,
+  expected: WallTime,
+  timeZone: string,
+): boolean {
   const parts = partsInZone(new Date(timestamp), timeZone);
   return (
     parts.year === expected.year &&
@@ -183,7 +187,8 @@ function resolveWallTime(expected: WallTime, timeZone: string): number {
       parts.hour > expected.hour ||
       (parts.hour === expected.hour &&
         (parts.minute > expected.minute ||
-          (parts.minute === expected.minute && parts.second >= expected.second)));
+          (parts.minute === expected.minute &&
+            parts.second >= expected.second)));
     if (!atOrAfter) continue;
 
     if (
@@ -191,7 +196,8 @@ function resolveWallTime(expected: WallTime, timeZone: string): number {
       parts.hour < next.parts.hour ||
       (parts.hour === next.parts.hour &&
         (parts.minute < next.parts.minute ||
-          (parts.minute === next.parts.minute && parts.second < next.parts.second)))
+          (parts.minute === next.parts.minute &&
+            parts.second < next.parts.second)))
     ) {
       next = { timestamp: candidate, parts };
     }
@@ -241,9 +247,13 @@ export function dayRangeInZone(
  * Converts an `<input type="datetime-local">` value (`YYYY-MM-DDTHH:mm`) to
  * the UTC instant it represents in `timeZone`.
  */
-export function wallTimeToInstant(localDateTime: string, timeZone: string): Date {
-  const match =
-    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(localDateTime);
+export function wallTimeToInstant(
+  localDateTime: string,
+  timeZone: string,
+): Date {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(
+    localDateTime,
+  );
   if (!match) {
     throw new RangeError(`Invalid local date-time: ${localDateTime}`);
   }
@@ -268,10 +278,10 @@ export function wallTimeToInstant(localDateTime: string, timeZone: string): Date
 export function dateInZone(date: Date, timeZone: string): string {
   const parts = partsInZone(date, resolveTimeZone(timeZone));
   return [
-    String(parts.year).padStart(4, "0"),
-    String(parts.month).padStart(2, "0"),
-    String(parts.day).padStart(2, "0"),
-  ].join("-");
+    String(parts.year).padStart(4, '0'),
+    String(parts.month).padStart(2, '0'),
+    String(parts.day).padStart(2, '0'),
+  ].join('-');
 }
 
 /** Today's `YYYY-MM-DD` in `timeZone`, not the host's calendar. */
@@ -286,10 +296,11 @@ export function todayInZone(timeZone: string, now = new Date()): string {
 export function formatDayLabel(
   day: string,
   options: Intl.DateTimeFormatOptions,
-  locale = "en-US",
+  locale = 'en-US',
 ): string {
   const { year, month, date } = parseDay(day);
-  return new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" }).format(
-    new Date(Date.UTC(year, month - 1, date)),
-  );
+  return new Intl.DateTimeFormat(locale, {
+    ...options,
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(year, month - 1, date)));
 }

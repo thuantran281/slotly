@@ -3,7 +3,7 @@ export class ApiError extends Error {
 
   constructor(message: string, status: number) {
     super(message);
-    this.name = "ApiError";
+    this.name = 'ApiError';
     this.status = status;
   }
 }
@@ -15,7 +15,7 @@ export class ApiError extends Error {
 export async function getJson<T = unknown>(
   url: string,
   init?: RequestInit,
-  fallback = "Request failed",
+  fallback = 'Request failed',
 ): Promise<T> {
   const res = await fetch(url, init);
   const data = (await res.json()) as T & { error?: string };

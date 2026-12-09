@@ -159,6 +159,8 @@ npm test                 # Unit tests (tests/unit)
 npm run test:integration # Resets TEST_DATABASE_URL, then runs 15 integration tests
 npm run test:e2e         # Playwright journeys; requires E2E_DATABASE_URL
 npm run build            # Production build
+npm run format           # Prettier: single quotes, JSX attributes stay double
+npm run format:check     # Fails if a file is unformatted
 npm run smoke            # defaults to http://localhost:3000
 ```
 

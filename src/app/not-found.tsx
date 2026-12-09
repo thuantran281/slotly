@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from 'next/link';
 
 export default function NotFound() {
   return (
@@ -7,7 +7,9 @@ export default function NotFound() {
         <p className="text-sm font-semibold uppercase tracking-widest text-rose-600">
           Slotly
         </p>
-        <p className="mt-4 text-6xl font-bold tracking-tight text-zinc-300">404</p>
+        <p className="mt-4 text-6xl font-bold tracking-tight text-zinc-300">
+          404
+        </p>
         <h1 className="mt-2 text-2xl font-bold tracking-tight">
           We couldn&apos;t find that page
         </h1>

@@ -4,12 +4,12 @@
  */
 export function siteOrigin(): string {
   const configured = process.env.SITE_URL;
-  if (configured) return configured.replace(/\/+$/, "");
+  if (configured) return configured.replace(/\/+$/, '');
 
   const vercelUrl = process.env.VERCEL_URL;
-  if (vercelUrl) return `https://${vercelUrl.replace(/\/+$/, "")}`;
+  if (vercelUrl) return `https://${vercelUrl.replace(/\/+$/, '')}`;
 
-  return "http://localhost:3000";
+  return 'http://localhost:3000';
 }
 
 export function absoluteUrl(path: string): string {

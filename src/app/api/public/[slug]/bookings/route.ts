@@ -1,12 +1,12 @@
-import { createBookingSchema } from "@/lib/schemas";
-import { clientIp } from "@/lib/rate-limit";
-import { createPublicBooking } from "@/server/bookings";
-import { apiErrorResponse } from "@/server/api-error";
+import { createBookingSchema } from '@/lib/schemas';
+import { clientIp } from '@/lib/rate-limit';
+import { createPublicBooking } from '@/server/bookings';
+import { apiErrorResponse } from '@/server/api-error';
 import {
   enforceRateLimit,
   firstBlocked,
   rateLimitedResponse,
-} from "@/server/rate-limit";
+} from '@/server/rate-limit';
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
@@ -30,13 +30,13 @@ export async function POST(
   try {
     body = await request.json();
   } catch {
-    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+    return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
   const parsed = createBookingSchema.safeParse(body);
   if (!parsed.success) {
     return Response.json(
-      { error: "Invalid request", details: parsed.error.flatten() },
+      { error: 'Invalid request', details: parsed.error.flatten() },
       { status: 400 },
     );
   }
@@ -55,6 +55,10 @@ export async function POST(
     const result = await createPublicBooking(slug, parsed.data);
     return Response.json(result, { status: 201 });
   } catch (error) {
-    return apiErrorResponse(error, { source: "public-bookings:create", method: "POST", path: "/api/public/[slug]/bookings" });
+    return apiErrorResponse(error, {
+      source: 'public-bookings:create',
+      method: 'POST',
+      path: '/api/public/[slug]/bookings',
+    });
   }
 }

@@ -1,7 +1,7 @@
-import { pingDatabase } from "@/server/health";
-import { reportError } from "@/server/report-error";
+import { pingDatabase } from '@/server/health';
+import { reportError } from '@/server/report-error';
 
-const NO_STORE = { "Cache-Control": "no-store" };
+const NO_STORE = { 'Cache-Control': 'no-store' };
 
 /**
  * A failing health check is usually a monitor hitting every 30 seconds, so
@@ -15,20 +15,20 @@ function reportFailure(error: unknown): void {
   const now = Date.now();
   if (now - lastFailureReportedAt < REPORT_COOLDOWN_MS) return;
   lastFailureReportedAt = now;
-  void reportError({ source: "health:database", error });
+  void reportError({ source: 'health:database', error });
 }
 
 export async function GET() {
   try {
     const latencyMs = await pingDatabase();
     return Response.json(
-      { ok: true, database: "up", latencyMs },
+      { ok: true, database: 'up', latencyMs },
       { headers: NO_STORE },
     );
   } catch (error) {
     reportFailure(error);
     return Response.json(
-      { ok: false, database: "down" },
+      { ok: false, database: 'down' },
       { status: 503, headers: NO_STORE },
     );
   }

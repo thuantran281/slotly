@@ -1,18 +1,18 @@
-import { randomUUID } from "node:crypto";
-import { type Booking, type BookingStatus } from "@prisma/client";
-import { prisma } from "@/lib/db";
-import { getAvailableSlots } from "@/lib/slots";
-import { businessZone } from "@/lib/timezone";
-import type { CreateBookingInput } from "@/lib/schemas";
+import { randomUUID } from 'node:crypto';
+import { type Booking, type BookingStatus } from '@prisma/client';
+import { prisma } from '@/lib/db';
+import { getAvailableSlots } from '@/lib/slots';
+import { businessZone } from '@/lib/timezone';
+import type { CreateBookingInput } from '@/lib/schemas';
 import {
   composeBookingConfirmation,
   composeStaffBookingNotification,
-} from "@/server/email";
-import { drainEmailOutbox, enqueueEmails } from "@/server/email-outbox";
-import { staffRecipientEmails } from "@/server/staff-recipients";
-import { isNoOverlapError } from "@/server/prisma-errors";
-import { ACTIVE_STATUSES, ANY_STYLIST_ID } from "@/lib/booking-rules";
-import { DateTime } from "luxon";
+} from '@/server/email';
+import { drainEmailOutbox, enqueueEmails } from '@/server/email-outbox';
+import { staffRecipientEmails } from '@/server/staff-recipients';
+import { isNoOverlapError } from '@/server/prisma-errors';
+import { ACTIVE_STATUSES, ANY_STYLIST_ID } from '@/lib/booking-rules';
+import { DateTime } from 'luxon';
 
 export class BookingError extends Error {
   status: number;
@@ -52,16 +52,16 @@ export async function createPublicBooking(
       name: true,
       timezone: true,
       users: {
-        where: { role: "OWNER" },
+        where: { role: 'OWNER' },
         select: { email: true },
       },
     },
   });
-  if (!business) throw new BookingError(404, "Business not found");
+  if (!business) throw new BookingError(404, 'Business not found');
 
   const startsAt = input.startsAt;
   if (Number.isNaN(startsAt.getTime())) {
-    throw new BookingError(400, "Invalid startsAt");
+    throw new BookingError(400, 'Invalid startsAt');
   }
 
   const service = await prisma.service.findFirst({
@@ -74,18 +74,21 @@ export async function createPublicBooking(
       priceCents: true,
     },
   });
-  if (!service) throw new BookingError(404, "Service or stylist not found");
+  if (!service) throw new BookingError(404, 'Service or stylist not found');
 
   const zone = businessZone(business.timezone);
-  const dayStart = DateTime.fromJSDate(startsAt, { zone }).startOf("day");
-  if (!dayStart.isValid) throw new BookingError(400, "Invalid startsAt");
+  const dayStart = DateTime.fromJSDate(startsAt, { zone }).startOf('day');
+  if (!dayStart.isValid) throw new BookingError(400, 'Invalid startsAt');
   const rangeStart = dayStart.toJSDate();
   const rangeEnd = dayStart.plus({ days: 1 }).toJSDate();
 
   const stylistSelect = {
     id: true,
     name: true,
-    services: { where: { serviceId: input.serviceId }, select: { serviceId: true } },
+    services: {
+      where: { serviceId: input.serviceId },
+      select: { serviceId: true },
+    },
     availability: { select: { weekday: true, startTime: true, endTime: true } },
     user: { select: { email: true } },
   } as const;
@@ -112,15 +115,15 @@ export async function createPublicBooking(
         });
 
   if (stylists.length === 0) {
-    throw new BookingError(404, "Service or stylist not found");
+    throw new BookingError(404, 'Service or stylist not found');
   }
   if (input.stylistId !== ANY_STYLIST_ID && stylists[0].services.length === 0) {
-    throw new BookingError(409, "Stylist does not offer this service");
+    throw new BookingError(409, 'Stylist does not offer this service');
   }
 
   const eligible = stylists.filter((stylist) => stylist.services.length > 0);
   if (eligible.length === 0) {
-    throw new BookingError(409, "No stylist offers this service");
+    throw new BookingError(409, 'No stylist offers this service');
   }
 
   const stylistIds = eligible.map((stylist) => stylist.id);
@@ -144,7 +147,10 @@ export async function createPublicBooking(
     }),
   ]);
 
-  const timeOffByStylist = new Map<string, { startsAt: Date; endsAt: Date }[]>();
+  const timeOffByStylist = new Map<
+    string,
+    { startsAt: Date; endsAt: Date }[]
+  >();
   for (const row of timeOffRows) {
     const list = timeOffByStylist.get(row.stylistId) ?? [];
     list.push({ startsAt: row.startsAt, endsAt: row.endsAt });
@@ -188,14 +194,20 @@ export async function createPublicBooking(
       now,
       timezone: business.timezone,
     });
-    const matchingSlot = slots.find((slot) => sameInstant(slot.startsAt, startsAt));
+    const matchingSlot = slots.find((slot) =>
+      sameInstant(slot.startsAt, startsAt),
+    );
     if (matchingSlot) {
-      candidates.push({ stylist, slot: matchingSlot, load: dayBookings.length });
+      candidates.push({
+        stylist,
+        slot: matchingSlot,
+        load: dayBookings.length,
+      });
     }
   }
 
   if (candidates.length === 0) {
-    throw new BookingError(409, "Slot no longer available");
+    throw new BookingError(409, 'Slot no longer available');
   }
 
   // "Any stylist" goes to the least-booked person that day; the id tie-break
@@ -235,7 +247,7 @@ export async function createPublicBooking(
             startsAt: candidate.slot.startsAt,
             endsAt: candidate.slot.endsAt,
             blockedUntil: candidate.slot.blockedUntil,
-            status: "CONFIRMED",
+            status: 'CONFIRMED',
             cancelToken: randomUUID(),
             notes: input.notes,
           },
@@ -274,7 +286,7 @@ export async function createPublicBooking(
             stylistName: candidate.stylist.name,
             startsAt: created.startsAt,
             timezone: business.timezone,
-            dashboardPath: "/dashboard",
+            dashboardPath: '/dashboard',
           }),
         ]);
 
@@ -291,7 +303,7 @@ export async function createPublicBooking(
   }
 
   if (!booking || !chosen) {
-    throw new BookingError(409, "Slot no longer available");
+    throw new BookingError(409, 'Slot no longer available');
   }
 
   const managePath = `/b/${booking.cancelToken}`;

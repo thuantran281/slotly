@@ -1,6 +1,6 @@
-import { Suspense } from "react";
-import { LoginForm } from "./login-form";
-import { LoadingBlock } from "@/components/feedback";
+import { Suspense } from 'react';
+import { LoginForm } from './login-form';
+import { LoadingBlock } from '@/components/feedback';
 
 export default function LoginPage() {
   return (

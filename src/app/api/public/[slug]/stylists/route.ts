@@ -1,18 +1,18 @@
-import { prisma } from "@/lib/db";
+import { prisma } from '@/lib/db';
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ slug: string }> },
 ) {
   const { slug } = await params;
-  const serviceId = new URL(request.url).searchParams.get("serviceId");
+  const serviceId = new URL(request.url).searchParams.get('serviceId');
 
   const business = await prisma.business.findUnique({
     where: { slug },
     select: { id: true },
   });
   if (!business) {
-    return Response.json({ error: "Business not found" }, { status: 404 });
+    return Response.json({ error: 'Business not found' }, { status: 404 });
   }
 
   const stylists = await prisma.stylist.findMany({
@@ -24,7 +24,7 @@ export async function GET(
         : {}),
     },
     select: { id: true, name: true, color: true },
-    orderBy: { name: "asc" },
+    orderBy: { name: 'asc' },
   });
 
   return Response.json({ stylists });

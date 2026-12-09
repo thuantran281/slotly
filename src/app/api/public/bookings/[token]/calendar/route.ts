@@ -1,10 +1,10 @@
-import { DateTime } from "luxon";
+import { DateTime } from 'luxon';
 
-import { buildCalendarEvent } from "@/lib/ics";
-import { absoluteUrl } from "@/lib/site-url";
-import { businessZone } from "@/lib/timezone";
-import { getBookingByToken } from "@/server/manage-booking";
-import { apiErrorResponse } from "@/server/api-error";
+import { buildCalendarEvent } from '@/lib/ics';
+import { absoluteUrl } from '@/lib/site-url';
+import { businessZone } from '@/lib/timezone';
+import { getBookingByToken } from '@/server/manage-booking';
+import { apiErrorResponse } from '@/server/api-error';
 
 export async function GET(
   _request: Request,
@@ -24,32 +24,33 @@ export async function GET(
         `Service: ${view.service.name}`,
         `Stylist: ${view.stylist.name}`,
         `Status: ${view.booking.status}`,
-        "",
-        "Manage or cancel this booking:",
+        '',
+        'Manage or cancel this booking:',
         manageUrl,
-      ].join("\n"),
+      ].join('\n'),
       location: view.business.name,
-      status:
-        view.booking.status === "CANCELLED" ? "CANCELLED" : "CONFIRMED",
+      status: view.booking.status === 'CANCELLED' ? 'CANCELLED' : 'CONFIRMED',
     });
 
-    const filename = `slotly-${DateTime.fromJSDate(new Date(view.booking.startsAt))
+    const filename = `slotly-${DateTime.fromJSDate(
+      new Date(view.booking.startsAt),
+    )
       .setZone(businessZone(view.business.timezone))
       .toISODate()}.ics`;
 
     return new Response(ics, {
       headers: {
-        "Content-Type": "text/calendar; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${filename}"`,
-        "Cache-Control": "no-store",
-        "X-Robots-Tag": "noindex",
+        'Content-Type': 'text/calendar; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${filename}"`,
+        'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex',
       },
     });
   } catch (error) {
     return apiErrorResponse(error, {
-      source: "public-bookings:calendar",
-      method: "GET",
-      path: "/api/public/bookings/[token]/calendar",
+      source: 'public-bookings:calendar',
+      method: 'GET',
+      path: '/api/public/bookings/[token]/calendar',
     });
   }
 }

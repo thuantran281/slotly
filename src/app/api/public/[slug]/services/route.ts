@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { prisma } from '@/lib/db';
 
 export async function GET(
   _request: Request,
@@ -19,14 +19,17 @@ export async function GET(
           bufferAfterMin: true,
           priceCents: true,
         },
-        orderBy: { name: "asc" },
+        orderBy: { name: 'asc' },
       },
     },
   });
 
   if (!business) {
-    return Response.json({ error: "Business not found" }, { status: 404 });
+    return Response.json({ error: 'Business not found' }, { status: 404 });
   }
 
-  return Response.json({ services: business.services, timezone: business.timezone });
+  return Response.json({
+    services: business.services,
+    timezone: business.timezone,
+  });
 }

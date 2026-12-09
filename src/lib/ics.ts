@@ -1,4 +1,4 @@
-export type CalendarEventStatus = "CONFIRMED" | "CANCELLED" | "TENTATIVE";
+export type CalendarEventStatus = 'CONFIRMED' | 'CANCELLED' | 'TENTATIVE';
 
 export interface CalendarEventInput {
   /** Stable id; the event stays the same after a reschedule. */
@@ -15,16 +15,19 @@ export interface CalendarEventInput {
 
 /** RFC 5545 UTC timestamp: 20261214T140000Z */
 function utcStamp(date: Date): string {
-  return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+  return date
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d{3}Z$/, 'Z');
 }
 
 /** Escape text values so commas, semicolons, newlines and backslashes survive. */
 export function escapeCalendarText(value: string): string {
   return value
-    .replace(/\\/g, "\\\\")
-    .replace(/\r?\n/g, "\\n")
-    .replace(/;/g, "\\;")
-    .replace(/,/g, "\\,");
+    .replace(/\\/g, '\\\\')
+    .replace(/\r?\n/g, '\\n')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,');
 }
 
 /**
@@ -34,7 +37,7 @@ export function escapeCalendarText(value: string): string {
 function foldLine(line: string): string[] {
   const encoder = new TextEncoder();
   const folded: string[] = [];
-  let current = "";
+  let current = '';
   let bytes = 0;
 
   for (const char of line) {
@@ -59,23 +62,25 @@ function foldLine(line: string): string[] {
  */
 export function buildCalendarEvent(event: CalendarEventInput): string {
   const lines = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Slotly//Booking//EN",
-    "CALSCALE:GREGORIAN",
-    "METHOD:PUBLISH",
-    "BEGIN:VEVENT",
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Slotly//Booking//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
     `UID:${event.uid}@slotly`,
     `DTSTAMP:${utcStamp(event.now ?? new Date())}`,
     `DTSTART:${utcStamp(event.startsAt)}`,
     `DTEND:${utcStamp(event.endsAt)}`,
     `SUMMARY:${escapeCalendarText(event.summary)}`,
     `DESCRIPTION:${escapeCalendarText(event.description)}`,
-    ...(event.location ? [`LOCATION:${escapeCalendarText(event.location)}`] : []),
-    `STATUS:${event.status ?? "CONFIRMED"}`,
-    "END:VEVENT",
-    "END:VCALENDAR",
+    ...(event.location
+      ? [`LOCATION:${escapeCalendarText(event.location)}`]
+      : []),
+    `STATUS:${event.status ?? 'CONFIRMED'}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
   ];
 
-  return `${lines.flatMap(foldLine).join("\r\n")}\r\n`;
+  return `${lines.flatMap(foldLine).join('\r\n')}\r\n`;
 }

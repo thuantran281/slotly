@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma } from '@prisma/client';
 
 /**
  * Detects the `no_overlap` btree_gist exclusion violation.
@@ -14,18 +14,18 @@ export function isNoOverlapError(error: unknown): boolean {
   if (!isKnown && !isUnknown) return false;
 
   if (isKnown) {
-    if (error.code === "P2004" || error.code === "P2034") return true;
+    if (error.code === 'P2004' || error.code === 'P2034') return true;
   }
 
-  const meta = JSON.stringify(isKnown ? error.meta ?? "" : "").toLowerCase();
+  const meta = JSON.stringify(isKnown ? (error.meta ?? '') : '').toLowerCase();
   const message = error.message.toLowerCase();
 
   return (
-    meta.includes("no_overlap") ||
-    meta.includes("23p01") ||
-    message.includes("no_overlap") ||
-    message.includes("23p01") ||
-    message.includes("exclusion constraint") ||
-    message.includes("exclusion")
+    meta.includes('no_overlap') ||
+    meta.includes('23p01') ||
+    message.includes('no_overlap') ||
+    message.includes('23p01') ||
+    message.includes('exclusion constraint') ||
+    message.includes('exclusion')
   );
 }

@@ -1,0 +1,17 @@
+# Build output and dependencies
+node_modules/
+.next/
+out/
+dist/
+coverage/
+playwright-report/
+test-results/
+
+# Generated files
+package-lock.json
+next-env.d.ts
+tsconfig.tsbuildinfo
+
+# Docs are hand-written, not formatted
+*.md
+docs/

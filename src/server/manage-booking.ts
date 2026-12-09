@@ -1,18 +1,22 @@
-import { Prisma, type BookingStatus } from "@prisma/client";
-import { prisma } from "@/lib/db";
-import { ACTIVE_STATUSES, canModifyBooking, canTransition } from "@/lib/booking-rules";
-import { getAvailableSlots } from "@/lib/slots";
-import { businessZone } from "@/lib/timezone";
+import { Prisma, type BookingStatus } from '@prisma/client';
+import { prisma } from '@/lib/db';
+import {
+  ACTIVE_STATUSES,
+  canModifyBooking,
+  canTransition,
+} from '@/lib/booking-rules';
+import { getAvailableSlots } from '@/lib/slots';
+import { businessZone } from '@/lib/timezone';
 import {
   composeBookingCancellation,
   composeBookingReschedule,
   composeStaffBookingCancellation,
   composeStaffBookingReschedule,
-} from "@/server/email";
-import { drainEmailOutbox, enqueueEmails } from "@/server/email-outbox";
-import { isNoOverlapError } from "@/server/prisma-errors";
-import { staffRecipientEmails } from "@/server/staff-recipients";
-import { DateTime } from "luxon";
+} from '@/server/email';
+import { drainEmailOutbox, enqueueEmails } from '@/server/email-outbox';
+import { isNoOverlapError } from '@/server/prisma-errors';
+import { staffRecipientEmails } from '@/server/staff-recipients';
+import { DateTime } from 'luxon';
 
 export class ManageBookingError extends Error {
   status: number;
@@ -34,7 +38,15 @@ const bookingSelect = {
   customer: {
     select: { name: true, email: true, phone: true },
   },
-  service: { select: { id: true, name: true, durationMin: true, bufferAfterMin: true, priceCents: true } },
+  service: {
+    select: {
+      id: true,
+      name: true,
+      durationMin: true,
+      bufferAfterMin: true,
+      priceCents: true,
+    },
+  },
   stylist: {
     select: {
       id: true,
@@ -48,7 +60,7 @@ const bookingSelect = {
       slug: true,
       timezone: true,
       name: true,
-      users: { where: { role: "OWNER" }, select: { email: true } },
+      users: { where: { role: 'OWNER' }, select: { email: true } },
     },
   },
 } as const;
@@ -69,7 +81,12 @@ export interface PublicBookingView {
     managePath: string;
   };
   customer: { name: string; email: string };
-  service: { id: string; name: string; durationMin: number; priceCents: number };
+  service: {
+    id: string;
+    name: string;
+    durationMin: number;
+    priceCents: number;
+  };
   stylist: { id: string; name: string; color: string };
   business: { slug: string; timezone: string; name: string };
 }
@@ -85,7 +102,11 @@ function toView(booking: BookingRecord, now = new Date()): PublicBookingView {
       cancelToken: booking.cancelToken,
       notes: booking.notes,
       cancelledAt: booking.cancelledAt?.toISOString() ?? null,
-      canModify: canModifyBooking({ status: booking.status, startsAt: booking.startsAt, now }),
+      canModify: canModifyBooking({
+        status: booking.status,
+        startsAt: booking.startsAt,
+        now,
+      }),
       managePath: `/b/${booking.cancelToken}`,
     },
     customer: {
@@ -116,7 +137,7 @@ async function findByToken(token: string) {
     where: { cancelToken: token },
     select: bookingSelect,
   });
-  if (!booking) throw new ManageBookingError(404, "Booking not found");
+  if (!booking) throw new ManageBookingError(404, 'Booking not found');
   return booking;
 }
 
@@ -149,29 +170,41 @@ function staffEmailDetails(booking: BookingRecord) {
     stylistName: booking.stylist.name,
     startsAt: booking.startsAt,
     timezone: booking.business.timezone,
-    dashboardPath: "/dashboard",
+    dashboardPath: '/dashboard',
   };
 }
 
-export async function getBookingByToken(token: string, now = new Date()): Promise<PublicBookingView> {
+export async function getBookingByToken(
+  token: string,
+  now = new Date(),
+): Promise<PublicBookingView> {
   const booking = await findByToken(token);
   return toView(booking, now);
 }
 
-export async function cancelBookingByToken(token: string, now = new Date()): Promise<PublicBookingView> {
+export async function cancelBookingByToken(
+  token: string,
+  now = new Date(),
+): Promise<PublicBookingView> {
   const existing = await findByToken(token);
-  if (!canTransition(existing.status, "CANCELLED")) {
-    throw new ManageBookingError(409, "Booking cannot be cancelled");
+  if (!canTransition(existing.status, 'CANCELLED')) {
+    throw new ManageBookingError(409, 'Booking cannot be cancelled');
   }
-  if (!canModifyBooking({ status: existing.status, startsAt: existing.startsAt, now })) {
-    throw new ManageBookingError(409, "Booking can no longer be changed");
+  if (
+    !canModifyBooking({
+      status: existing.status,
+      startsAt: existing.startsAt,
+      now,
+    })
+  ) {
+    throw new ManageBookingError(409, 'Booking can no longer be changed');
   }
 
   // The status change and its notifications commit together.
   const updated = await prisma.$transaction(async (tx) => {
     const booking = await tx.booking.update({
       where: { id: existing.id },
-      data: { status: "CANCELLED", cancelledAt: now },
+      data: { status: 'CANCELLED', cancelledAt: now },
       select: bookingSelect,
     });
 
@@ -202,14 +235,24 @@ export async function rescheduleBookingByToken(
   newStartsAt: Date,
   now = new Date(),
 ): Promise<PublicBookingView> {
-  if (Number.isNaN(newStartsAt.getTime())) throw new ManageBookingError(400, "Invalid startsAt");
+  if (Number.isNaN(newStartsAt.getTime()))
+    throw new ManageBookingError(400, 'Invalid startsAt');
 
   const existing = await findByToken(token);
-  if (!canModifyBooking({ status: existing.status, startsAt: existing.startsAt, now })) {
-    throw new ManageBookingError(409, "Booking can no longer be changed");
+  if (
+    !canModifyBooking({
+      status: existing.status,
+      startsAt: existing.startsAt,
+      now,
+    })
+  ) {
+    throw new ManageBookingError(409, 'Booking can no longer be changed');
   }
-  if (existing.status !== "CONFIRMED" && existing.status !== "PENDING") {
-    throw new ManageBookingError(409, "Only active bookings can be rescheduled");
+  if (existing.status !== 'CONFIRMED' && existing.status !== 'PENDING') {
+    throw new ManageBookingError(
+      409,
+      'Only active bookings can be rescheduled',
+    );
   }
 
   const service = existing.service;
@@ -218,14 +261,17 @@ export async function rescheduleBookingByToken(
     select: {
       id: true,
       isActive: true,
-      availability: { select: { weekday: true, startTime: true, endTime: true } },
+      availability: {
+        select: { weekday: true, startTime: true, endTime: true },
+      },
     },
   });
-  if (!stylist || !stylist.isActive) throw new ManageBookingError(409, "Stylist unavailable");
+  if (!stylist || !stylist.isActive)
+    throw new ManageBookingError(409, 'Stylist unavailable');
 
   const zone = businessZone(existing.business.timezone);
-  const dayStart = DateTime.fromJSDate(newStartsAt, { zone }).startOf("day");
-  if (!dayStart.isValid) throw new ManageBookingError(400, "Invalid startsAt");
+  const dayStart = DateTime.fromJSDate(newStartsAt, { zone }).startOf('day');
+  if (!dayStart.isValid) throw new ManageBookingError(400, 'Invalid startsAt');
   const rangeStart = dayStart.toJSDate();
   const rangeEnd = dayStart.plus({ days: 1 }).toJSDate();
 
@@ -241,13 +287,20 @@ export async function rescheduleBookingByToken(
       select: { startsAt: true, blockedUntil: true },
     }),
     prisma.timeOff.findMany({
-      where: { stylistId: stylist.id, startsAt: { lt: rangeEnd }, endsAt: { gt: rangeStart } },
+      where: {
+        stylistId: stylist.id,
+        startsAt: { lt: rangeEnd },
+        endsAt: { gt: rangeStart },
+      },
       select: { startsAt: true, endsAt: true },
     }),
   ]);
 
   const slots = getAvailableSlots({
-    service: { durationMin: service.durationMin, bufferAfterMin: service.bufferAfterMin },
+    service: {
+      durationMin: service.durationMin,
+      bufferAfterMin: service.bufferAfterMin,
+    },
     rules: stylist.availability,
     bookings,
     timeOff,
@@ -258,7 +311,7 @@ export async function rescheduleBookingByToken(
   });
 
   const slot = slots.find((s) => sameInstant(s.startsAt, newStartsAt));
-  if (!slot) throw new ManageBookingError(409, "Slot no longer available");
+  if (!slot) throw new ManageBookingError(409, 'Slot no longer available');
 
   let updated: BookingRecord;
   try {
@@ -288,7 +341,8 @@ export async function rescheduleBookingByToken(
       return booking;
     });
   } catch (error) {
-    if (isNoOverlapError(error)) throw new ManageBookingError(409, "Slot no longer available");
+    if (isNoOverlapError(error))
+      throw new ManageBookingError(409, 'Slot no longer available');
     throw error;
   }
 

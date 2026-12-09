@@ -1,18 +1,18 @@
-import { PrismaClient, Role, BookingStatus } from "@prisma/client";
-import { DateTime } from "luxon";
-import { randomUUID } from "node:crypto";
-import { checkSeedTarget } from "../src/lib/seed-guard";
+import { PrismaClient, Role, BookingStatus } from '@prisma/client';
+import { DateTime } from 'luxon';
+import { randomUUID } from 'node:crypto';
+import { checkSeedTarget } from '../src/lib/seed-guard';
 
 const prisma = new PrismaClient();
-const TZ = "America/New_York";
+const TZ = 'America/New_York';
 // Salon hours in the business timezone. Availability rules and the seeded
 // bookings both stay inside this window, so the demo never shows a midnight or
 // late-evening appointment.
-const OPEN_TIME = "09:00";
-const CLOSE_TIME = "16:00";
+const OPEN_TIME = '09:00';
+const CLOSE_TIME = '16:00';
 
 function minutesOfDay(time: string): number {
-  const [hours, minutes] = time.split(":").map(Number);
+  const [hours, minutes] = time.split(':').map(Number);
   return hours * 60 + minutes;
 }
 
@@ -20,8 +20,8 @@ function formatClock(minutes: number): string {
   const hours24 = Math.floor(minutes / 60);
   const minutesPart = minutes % 60;
   const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
-  const suffix = hours24 < 12 ? "AM" : "PM";
-  return `${hours12}:${String(minutesPart).padStart(2, "0")} ${suffix}`;
+  const suffix = hours24 < 12 ? 'AM' : 'PM';
+  return `${hours12}:${String(minutesPart).padStart(2, '0')} ${suffix}`;
 }
 
 async function main() {
@@ -49,26 +49,26 @@ async function main() {
   await prisma.business.deleteMany();
 
   const business = await prisma.business.create({
-    data: { name: "Fade & Co.", slug: "fade-and-co", timezone: TZ },
+    data: { name: 'Fade & Co.', slug: 'fade-and-co', timezone: TZ },
   });
 
-  const bcrypt = await import("bcryptjs");
-  const ownerHash = await bcrypt.hash("password123", 10);
+  const bcrypt = await import('bcryptjs');
+  const ownerHash = await bcrypt.hash('password123', 10);
   await prisma.user.create({
     data: {
       businessId: business.id,
-      email: "owner@fadeandco.test",
+      email: 'owner@fadeandco.test',
       passwordHash: ownerHash,
-      name: "Sam Owner",
+      name: 'Sam Owner',
       role: Role.OWNER,
     },
   });
 
   const stylists = [];
   for (const data of [
-    { name: "Maya", color: "#e11d48", email: "maya@fadeandco.test" },
-    { name: "Jordan", color: "#2563eb", email: "jordan@fadeandco.test" },
-    { name: "Alex", color: "#059669", email: "alex@fadeandco.test" },
+    { name: 'Maya', color: '#e11d48', email: 'maya@fadeandco.test' },
+    { name: 'Jordan', color: '#2563eb', email: 'jordan@fadeandco.test' },
+    { name: 'Alex', color: '#059669', email: 'alex@fadeandco.test' },
   ]) {
     const stylist = await prisma.stylist.create({
       data: { businessId: business.id, name: data.name, color: data.color },
@@ -88,11 +88,16 @@ async function main() {
 
   const services = [];
   for (const data of [
-    { name: "Haircut", durationMin: 30, bufferAfterMin: 10, priceCents: 3500 },
-    { name: "Beard Trim", durationMin: 15, bufferAfterMin: 5, priceCents: 2000 },
-    { name: "Color", durationMin: 90, bufferAfterMin: 15, priceCents: 12000 },
-    { name: "Kids Cut", durationMin: 20, bufferAfterMin: 5, priceCents: 2500 },
-    { name: "Blowout", durationMin: 45, bufferAfterMin: 10, priceCents: 5000 },
+    { name: 'Haircut', durationMin: 30, bufferAfterMin: 10, priceCents: 3500 },
+    {
+      name: 'Beard Trim',
+      durationMin: 15,
+      bufferAfterMin: 5,
+      priceCents: 2000,
+    },
+    { name: 'Color', durationMin: 90, bufferAfterMin: 15, priceCents: 12000 },
+    { name: 'Kids Cut', durationMin: 20, bufferAfterMin: 5, priceCents: 2500 },
+    { name: 'Blowout', durationMin: 45, bufferAfterMin: 10, priceCents: 5000 },
   ]) {
     services.push(
       await prisma.service.create({
@@ -125,20 +130,36 @@ async function main() {
   await prisma.timeOff.create({
     data: {
       stylistId: stylists[2].id,
-      startsAt: target.set({ hour: 12, minute: 0, second: 0, millisecond: 0 }).toJSDate(),
-      endsAt: target.set({ hour: 14, minute: 0, second: 0, millisecond: 0 }).toJSDate(),
-      reason: "Training",
+      startsAt: target
+        .set({ hour: 12, minute: 0, second: 0, millisecond: 0 })
+        .toJSDate(),
+      endsAt: target
+        .set({ hour: 14, minute: 0, second: 0, millisecond: 0 })
+        .toJSDate(),
+      reason: 'Training',
     },
   });
 
   const customers = [];
   for (const data of [
-    { name: "Marcus Reed", email: "marcus.reed@example.com", phone: "555-0101" },
-    { name: "Priya Shah", email: "priya.shah@example.com", phone: "555-0102" },
-    { name: "Tom Becker", email: "tom.becker@example.com", phone: "555-0103" },
-    { name: "Elena Ortiz", email: "elena.ortiz@example.com", phone: "555-0104" },
-    { name: "Dev Patel", email: "dev.patel@example.com", phone: "555-0105" },
-    { name: "Nina Hoffman", email: "nina.hoffman@example.com", phone: "555-0106" },
+    {
+      name: 'Marcus Reed',
+      email: 'marcus.reed@example.com',
+      phone: '555-0101',
+    },
+    { name: 'Priya Shah', email: 'priya.shah@example.com', phone: '555-0102' },
+    { name: 'Tom Becker', email: 'tom.becker@example.com', phone: '555-0103' },
+    {
+      name: 'Elena Ortiz',
+      email: 'elena.ortiz@example.com',
+      phone: '555-0104',
+    },
+    { name: 'Dev Patel', email: 'dev.patel@example.com', phone: '555-0105' },
+    {
+      name: 'Nina Hoffman',
+      email: 'nina.hoffman@example.com',
+      phone: '555-0106',
+    },
   ]) {
     customers.push(await prisma.customer.create({ data }));
   }
@@ -147,7 +168,7 @@ async function main() {
   // Anchor on this week's Sunday so the demo always lines up with the
   // dashboard's default week (Sunday through Saturday). Offsets below are
   // relative to that Sunday: 1 = Monday, 5 = Friday, 8 = next Monday.
-  const weekStart = now.startOf("day").minus({ days: now.weekday % 7 });
+  const weekStart = now.startOf('day').minus({ days: now.weekday % 7 });
 
   // Replace the demo day's normal bookings with two live appointments so the
   // dashboard always has something to operate: one in progress and one the
@@ -174,19 +195,66 @@ async function main() {
     // Last week — always in the past, so every terminal status is represented.
     { dayOffset: -6, hour: 10, minute: 0, stylist: 0, service: 0, customer: 0 },
     { dayOffset: -5, hour: 11, minute: 0, stylist: 1, service: 2, customer: 1 },
-    { dayOffset: -4, hour: 13, minute: 0, stylist: 2, service: 1, customer: 2, status: BookingStatus.NO_SHOW },
-    { dayOffset: -3, hour: 14, minute: 30, stylist: 0, service: 4, customer: 3 },
-    { dayOffset: -2, hour: 9, minute: 30, stylist: 1, service: 0, customer: 4, status: BookingStatus.CANCELLED },
+    {
+      dayOffset: -4,
+      hour: 13,
+      minute: 0,
+      stylist: 2,
+      service: 1,
+      customer: 2,
+      status: BookingStatus.NO_SHOW,
+    },
+    {
+      dayOffset: -3,
+      hour: 14,
+      minute: 30,
+      stylist: 0,
+      service: 4,
+      customer: 3,
+    },
+    {
+      dayOffset: -2,
+      hour: 9,
+      minute: 30,
+      stylist: 1,
+      service: 0,
+      customer: 4,
+      status: BookingStatus.CANCELLED,
+    },
     // This week.
     { dayOffset: 1, hour: 9, minute: 0, stylist: 0, service: 0, customer: 0 },
     { dayOffset: 1, hour: 11, minute: 0, stylist: 1, service: 2, customer: 1 },
     { dayOffset: 1, hour: 14, minute: 30, stylist: 2, service: 1, customer: 2 },
     { dayOffset: 2, hour: 10, minute: 0, stylist: 0, service: 4, customer: 3 },
     { dayOffset: 2, hour: 12, minute: 0, stylist: 1, service: 0, customer: 4 },
-    { dayOffset: 2, hour: 15, minute: 0, stylist: 2, service: 3, customer: 1, notes: "Twin boys — keep it short." },
-    { dayOffset: 3, hour: 9, minute: 30, stylist: 0, service: 0, customer: 5, notes: "Allergic to coconut-based products." },
+    {
+      dayOffset: 2,
+      hour: 15,
+      minute: 0,
+      stylist: 2,
+      service: 3,
+      customer: 1,
+      notes: 'Twin boys — keep it short.',
+    },
+    {
+      dayOffset: 3,
+      hour: 9,
+      minute: 30,
+      stylist: 0,
+      service: 0,
+      customer: 5,
+      notes: 'Allergic to coconut-based products.',
+    },
     { dayOffset: 3, hour: 11, minute: 30, stylist: 1, service: 4, customer: 0 },
-    { dayOffset: 3, hour: 13, minute: 0, stylist: 2, service: 2, customer: 3, notes: "Going lighter for the holidays; patch test on file." },
+    {
+      dayOffset: 3,
+      hour: 13,
+      minute: 0,
+      stylist: 2,
+      service: 2,
+      customer: 3,
+      notes: 'Going lighter for the holidays; patch test on file.',
+    },
     { dayOffset: 4, hour: 10, minute: 0, stylist: 0, service: 2, customer: 2 },
     { dayOffset: 4, hour: 14, minute: 0, stylist: 1, service: 1, customer: 4 },
     { dayOffset: 5, hour: 9, minute: 0, stylist: 0, service: 0, customer: 1 },
@@ -195,7 +263,15 @@ async function main() {
     // Next Monday.
     { dayOffset: 8, hour: 10, minute: 0, stylist: 0, service: 0, customer: 0 },
     { dayOffset: 8, hour: 11, minute: 0, stylist: 1, service: 2, customer: 5 },
-    { dayOffset: 8, hour: 15, minute: 30, stylist: 2, service: 1, customer: 2, notes: "Prefers a straight-razor finish." },
+    {
+      dayOffset: 8,
+      hour: 15,
+      minute: 30,
+      stylist: 2,
+      service: 1,
+      customer: 2,
+      notes: 'Prefers a straight-razor finish.',
+    },
   ];
 
   let earliestStartMinutes = Number.POSITIVE_INFINITY;
@@ -216,14 +292,13 @@ async function main() {
     const endsAt = startsAt.plus({ minutes: service.durationMin });
     const blockedUntil = endsAt.plus({ minutes: service.bufferAfterMin });
     const isPast = endsAt.toMillis() < now.toMillis();
-    const isUnderway =
-      startsAt.toMillis() <= now.toMillis() && !isPast;
+    const isUnderway = startsAt.toMillis() <= now.toMillis() && !isPast;
 
     // Keep every demo appointment inside salon hours, including its buffer.
     const startMinutes = startsAt.hour * 60 + startsAt.minute;
     const endMinutes = blockedUntil.hour * 60 + blockedUntil.minute;
     if (
-      !blockedUntil.hasSame(startsAt, "day") ||
+      !blockedUntil.hasSame(startsAt, 'day') ||
       startMinutes < minutesOfDay(OPEN_TIME) ||
       endMinutes > minutesOfDay(CLOSE_TIME)
     ) {
@@ -285,7 +360,8 @@ async function main() {
   });
 
   function demoStart(candidate: DateTime, latest: DateTime): DateTime {
-    const bounded = candidate < open ? open : candidate > latest ? latest : candidate;
+    const bounded =
+      candidate < open ? open : candidate > latest ? latest : candidate;
     return bounded.set({
       minute: Math.floor(bounded.minute / 5) * 5,
       second: 0,
@@ -293,7 +369,7 @@ async function main() {
     });
   }
 
-  const isDemoToday = demoDay.hasSame(now, "day");
+  const isDemoToday = demoDay.hasSame(now, 'day');
   const liveAppointments = [
     {
       stylist: 0,
@@ -303,7 +379,7 @@ async function main() {
         ? demoStart(now.minus({ minutes: 15 }), latestBlowout)
         : demoDay.set({ hour: 14, minute: 0, second: 0, millisecond: 0 }),
       status: BookingStatus.IN_PROGRESS,
-      notes: "Walk-in — running slightly late.",
+      notes: 'Walk-in — running slightly late.',
     },
     {
       stylist: 1,
@@ -348,7 +424,7 @@ async function main() {
 
   const bookingWindow = Number.isFinite(earliestStartMinutes)
     ? ` (${formatClock(earliestStartMinutes)}-${formatClock(latestEndMinutes)} ${TZ})`
-    : "";
+    : '';
 
   console.log(
     `Seeded ${business.name}: ${stylists.length} stylists, ${services.length} services, ${customers.length} customers, ${createdBookings} bookings${bookingWindow}.`,

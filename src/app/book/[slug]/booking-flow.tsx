@@ -1,11 +1,11 @@
-"use client";
+'use client';
 
-import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { dayRangeInZone, resolveTimeZone, todayInZone } from "@/lib/day-range";
-import { ANY_STYLIST_ID } from "@/lib/booking-rules";
-import { getJson, toErrorMessage } from "@/lib/api-error";
-import { EmptyState, ErrorState, LoadingBlock } from "@/components/feedback";
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { dayRangeInZone, resolveTimeZone, todayInZone } from '@/lib/day-range';
+import { ANY_STYLIST_ID } from '@/lib/booking-rules';
+import { getJson, toErrorMessage } from '@/lib/api-error';
+import { EmptyState, ErrorState, LoadingBlock } from '@/components/feedback';
 
 type Service = {
   id: string;
@@ -34,23 +34,23 @@ type BookingResult = {
 };
 
 function formatPrice(cents: number) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
   }).format(cents / 100);
 }
 
 function formatSlot(iso: string, tz: string) {
-  return new Intl.DateTimeFormat("en-US", {
-    dateStyle: "medium",
-    timeStyle: "short",
+  return new Intl.DateTimeFormat('en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
     timeZone: tz,
   }).format(new Date(iso));
 }
 
 function formatTime(iso: string, tz: string) {
-  return new Intl.DateTimeFormat("en-US", {
-    timeStyle: "short",
+  return new Intl.DateTimeFormat('en-US', {
+    timeStyle: 'short',
     timeZone: tz,
   }).format(new Date(iso));
 }
@@ -59,18 +59,18 @@ export function BookingFlow({ slug }: { slug: string }) {
   const [services, setServices] = useState<Service[]>([]);
   const [stylists, setStylists] = useState<Stylist[]>([]);
   const [slots, setSlots] = useState<string[]>([]);
-  const [slotsTz, setSlotsTz] = useState("UTC");
+  const [slotsTz, setSlotsTz] = useState('UTC');
 
-  const [serviceId, setServiceId] = useState("");
-  const [stylistId, setStylistId] = useState("");
-  const [day, setDay] = useState("");
+  const [serviceId, setServiceId] = useState('');
+  const [stylistId, setStylistId] = useState('');
+  const [day, setDay] = useState('');
   const [timeZone, setTimeZone] = useState(() => resolveTimeZone());
-  const [startsAt, setStartsAt] = useState("");
+  const [startsAt, setStartsAt] = useState('');
 
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [notes, setNotes] = useState("");
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [notes, setNotes] = useState('');
 
   const [loadingServices, setLoadingServices] = useState(true);
   const [loadingStylists, setLoadingStylists] = useState(false);
@@ -101,7 +101,7 @@ export function BookingFlow({ slug }: { slug: string }) {
       })
       .catch((e: unknown) => {
         if (!active) return;
-        setError(toErrorMessage(e, "Failed to load services"));
+        setError(toErrorMessage(e, 'Failed to load services'));
       })
       .finally(() => {
         if (active) setLoadingServices(false);
@@ -114,14 +114,14 @@ export function BookingFlow({ slug }: { slug: string }) {
   useEffect(() => {
     if (!serviceId) {
       setStylists([]);
-      setStylistId("");
+      setStylistId('');
       return;
     }
     let active = true;
     setLoadingStylists(true);
     setError(null);
-    setStylistId("");
-    setStartsAt("");
+    setStylistId('');
+    setStartsAt('');
     setSlots([]);
     getJson<{ stylists: Stylist[] }>(
       `/api/public/${slug}/stylists?serviceId=${encodeURIComponent(serviceId)}`,
@@ -132,7 +132,7 @@ export function BookingFlow({ slug }: { slug: string }) {
       })
       .catch((e: unknown) => {
         if (!active) return;
-        setError(toErrorMessage(e, "Failed to load stylists"));
+        setError(toErrorMessage(e, 'Failed to load stylists'));
       })
       .finally(() => {
         if (active) setLoadingStylists(false);
@@ -150,7 +150,7 @@ export function BookingFlow({ slug }: { slug: string }) {
     let active = true;
     setLoadingSlots(true);
     setError(null);
-    setStartsAt("");
+    setStartsAt('');
     const { from, to } = dayRangeInZone(day, timeZone);
     const params = new URLSearchParams({
       stylistId,
@@ -168,7 +168,7 @@ export function BookingFlow({ slug }: { slug: string }) {
       })
       .catch((e: unknown) => {
         if (!active) return;
-        setError(toErrorMessage(e, "Failed to load slots"));
+        setError(toErrorMessage(e, 'Failed to load slots'));
       })
       .finally(() => {
         if (active) setLoadingSlots(false);
@@ -186,8 +186,8 @@ export function BookingFlow({ slug }: { slug: string }) {
       const data = await getJson<BookingResult>(
         `/api/public/${slug}/bookings`,
         {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             stylistId,
             serviceId,
@@ -200,11 +200,11 @@ export function BookingFlow({ slug }: { slug: string }) {
             notes: notes || undefined,
           }),
         },
-        "Booking failed",
+        'Booking failed',
       );
       setResult(data);
     } catch (e: unknown) {
-      setError(toErrorMessage(e, "Booking failed"));
+      setError(toErrorMessage(e, 'Booking failed'));
     } finally {
       setSubmitting(false);
     }
@@ -217,17 +217,28 @@ export function BookingFlow({ slug }: { slug: string }) {
           <p className="text-sm font-semibold uppercase tracking-widest text-rose-600">
             Booking confirmed
           </p>
-          <h1 className="mt-3 text-3xl font-bold tracking-tight">You're booked</h1>
+          <h1 className="mt-3 text-3xl font-bold tracking-tight">
+            You're booked
+          </h1>
           <p className="mt-3 text-zinc-600">
-            {selectedService?.name} with {result.stylist.name} on{" "}
+            {selectedService?.name} with {result.stylist.name} on{' '}
             {formatSlot(result.booking.startsAt, slotsTz)}.
           </p>
           <div className="mt-6 rounded-xl bg-zinc-50 p-4 text-sm text-zinc-700">
-            <div><span className="font-medium">Status:</span> {result.booking.status}</div>
-            <div className="mt-1"><span className="font-medium">Booking ID:</span> {result.booking.id}</div>
+            <div>
+              <span className="font-medium">Status:</span>{' '}
+              {result.booking.status}
+            </div>
             <div className="mt-1">
-              <span className="font-medium">Manage link:</span>{" "}
-              <a className="text-rose-600 underline" href={result.booking.managePath}>
+              <span className="font-medium">Booking ID:</span>{' '}
+              {result.booking.id}
+            </div>
+            <div className="mt-1">
+              <span className="font-medium">Manage link:</span>{' '}
+              <a
+                className="text-rose-600 underline"
+                href={result.booking.managePath}
+              >
                 {result.booking.managePath}
               </a>
             </div>
@@ -241,7 +252,8 @@ export function BookingFlow({ slug }: { slug: string }) {
             </div>
           </div>
           <p className="mt-4 text-sm text-zinc-500">
-            Save your manage link. It lets you view or change this booking without an account.
+            Save your manage link. It lets you view or change this booking
+            without an account.
           </p>
         </div>
       </main>
@@ -285,7 +297,9 @@ export function BookingFlow({ slug }: { slug: string }) {
         <p className="text-sm font-semibold uppercase tracking-widest text-rose-600">
           Fade &amp; Co.
         </p>
-        <h1 className="mt-3 text-4xl font-bold tracking-tight">Book an appointment</h1>
+        <h1 className="mt-3 text-4xl font-bold tracking-tight">
+          Book an appointment
+        </h1>
         <p className="mt-3 text-zinc-600">
           Pick a service, stylist, and time. No account needed.
         </p>
@@ -300,7 +314,9 @@ export function BookingFlow({ slug }: { slug: string }) {
           <section className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-zinc-200">
             <h2 className="text-lg font-semibold">1. Service</h2>
             {loadingServices ? (
-              <div className="mt-4"><LoadingBlock label="Loading services" rows={2} /></div>
+              <div className="mt-4">
+                <LoadingBlock label="Loading services" rows={2} />
+              </div>
             ) : services.length === 0 ? (
               <div className="mt-4">
                 <EmptyState
@@ -319,13 +335,14 @@ export function BookingFlow({ slug }: { slug: string }) {
                       onClick={() => setServiceId(service.id)}
                       className={`rounded-xl border p-4 text-left transition ${
                         active
-                          ? "border-rose-500 bg-rose-50"
-                          : "border-zinc-200 hover:border-zinc-300"
+                          ? 'border-rose-500 bg-rose-50'
+                          : 'border-zinc-200 hover:border-zinc-300'
                       }`}
                     >
                       <div className="font-medium">{service.name}</div>
                       <div className="mt-1 text-sm text-zinc-600">
-                        {service.durationMin} min · {formatPrice(service.priceCents)}
+                        {service.durationMin} min ·{' '}
+                        {formatPrice(service.priceCents)}
                       </div>
                     </button>
                   );
@@ -337,9 +354,13 @@ export function BookingFlow({ slug }: { slug: string }) {
           <section className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-zinc-200">
             <h2 className="text-lg font-semibold">2. Stylist</h2>
             {!serviceId ? (
-              <p className="mt-3 text-sm text-zinc-500">Select a service first.</p>
+              <p className="mt-3 text-sm text-zinc-500">
+                Select a service first.
+              </p>
             ) : loadingStylists ? (
-              <div className="mt-4"><LoadingBlock label="Loading stylists" rows={2} /></div>
+              <div className="mt-4">
+                <LoadingBlock label="Loading stylists" rows={2} />
+              </div>
             ) : stylists.length === 0 ? (
               <div className="mt-4">
                 <EmptyState
@@ -354,15 +375,17 @@ export function BookingFlow({ slug }: { slug: string }) {
                   onClick={() => setStylistId(ANY_STYLIST_ID)}
                   className={`rounded-xl border p-4 text-left transition ${
                     stylistId === ANY_STYLIST_ID
-                      ? "border-rose-500 bg-rose-50"
-                      : "border-zinc-200 hover:border-zinc-300"
+                      ? 'border-rose-500 bg-rose-50'
+                      : 'border-zinc-200 hover:border-zinc-300'
                   }`}
                 >
                   <div className="flex items-center gap-2">
                     <span className="inline-block h-3 w-3 rounded-full bg-zinc-400" />
                     <span className="font-medium">Any stylist</span>
                   </div>
-                  <div className="mt-1 text-xs text-zinc-500">First available</div>
+                  <div className="mt-1 text-xs text-zinc-500">
+                    First available
+                  </div>
                 </button>
                 {stylists.map((stylist) => {
                   const active = stylist.id === stylistId;
@@ -373,8 +396,8 @@ export function BookingFlow({ slug }: { slug: string }) {
                       onClick={() => setStylistId(stylist.id)}
                       className={`rounded-xl border p-4 text-left transition ${
                         active
-                          ? "border-rose-500 bg-rose-50"
-                          : "border-zinc-200 hover:border-zinc-300"
+                          ? 'border-rose-500 bg-rose-50'
+                          : 'border-zinc-200 hover:border-zinc-300'
                       }`}
                     >
                       <div className="flex items-center gap-2">
@@ -394,7 +417,9 @@ export function BookingFlow({ slug }: { slug: string }) {
           <section className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-zinc-200">
             <h2 className="text-lg font-semibold">3. Date &amp; time</h2>
             {!stylistId ? (
-              <p className="mt-3 text-sm text-zinc-500">Select a stylist first.</p>
+              <p className="mt-3 text-sm text-zinc-500">
+                Select a stylist first.
+              </p>
             ) : (
               <>
                 <label className="mt-4 block text-sm font-medium text-zinc-700">
@@ -411,9 +436,13 @@ export function BookingFlow({ slug }: { slug: string }) {
                 </p>
                 <div className="mt-4">
                   {loadingSlots ? (
-                    <div className="mt-2"><LoadingBlock label="Loading available times" rows={2} /></div>
+                    <div className="mt-2">
+                      <LoadingBlock label="Loading available times" rows={2} />
+                    </div>
                   ) : slots.length === 0 ? (
-                    <p className="text-sm text-zinc-500">No open times on this day. Try another date.</p>
+                    <p className="text-sm text-zinc-500">
+                      No open times on this day. Try another date.
+                    </p>
                   ) : (
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                       {slots.map((slot) => {
@@ -425,8 +454,8 @@ export function BookingFlow({ slug }: { slug: string }) {
                             onClick={() => setStartsAt(slot)}
                             className={`rounded-lg border px-3 py-2 text-sm transition ${
                               active
-                                ? "border-rose-500 bg-rose-50 font-medium"
-                                : "border-zinc-200 hover:border-zinc-300"
+                                ? 'border-rose-500 bg-rose-50 font-medium'
+                                : 'border-zinc-200 hover:border-zinc-300'
                             }`}
                           >
                             {formatTime(slot, slotsTz)}
@@ -465,7 +494,9 @@ export function BookingFlow({ slug }: { slug: string }) {
                 />
               </label>
               <label className="text-sm">
-                <span className="font-medium text-zinc-700">Phone (optional)</span>
+                <span className="font-medium text-zinc-700">
+                  Phone (optional)
+                </span>
                 <input
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
@@ -474,7 +505,9 @@ export function BookingFlow({ slug }: { slug: string }) {
                 />
               </label>
               <label className="text-sm sm:col-span-2">
-                <span className="font-medium text-zinc-700">Notes (optional)</span>
+                <span className="font-medium text-zinc-700">
+                  Notes (optional)
+                </span>
                 <textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
@@ -491,7 +524,7 @@ export function BookingFlow({ slug }: { slug: string }) {
                 onClick={submit}
                 className="rounded-lg bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {submitting ? "Booking..." : "Confirm booking"}
+                {submitting ? 'Booking...' : 'Confirm booking'}
               </button>
               {selectedService && startsAt && (
                 <p className="text-sm text-zinc-600">

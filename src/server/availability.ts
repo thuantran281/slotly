@@ -1,7 +1,7 @@
-import { prisma } from "@/lib/db";
-import { getAvailableSlots, mergeSlots } from "@/lib/slots";
-import { businessZone } from "@/lib/timezone";
-import { ACTIVE_STATUSES, ANY_STYLIST_ID } from "@/lib/booking-rules";
+import { prisma } from '@/lib/db';
+import { getAvailableSlots, mergeSlots } from '@/lib/slots';
+import { businessZone } from '@/lib/timezone';
+import { ACTIVE_STATUSES, ANY_STYLIST_ID } from '@/lib/booking-rules';
 
 export interface AvailabilityInput {
   slug: string;
@@ -35,7 +35,10 @@ export async function getAvailability(input: AvailabilityInput) {
 
   const stylistSelect = {
     id: true,
-    services: { where: { serviceId: input.serviceId }, select: { serviceId: true } },
+    services: {
+      where: { serviceId: input.serviceId },
+      select: { serviceId: true },
+    },
     availability: {
       select: { weekday: true, startTime: true, endTime: true },
     },

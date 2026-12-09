@@ -1,5 +1,5 @@
-import type { Instrumentation } from "next";
-import { reportError } from "./server/report-error";
+import type { Instrumentation } from 'next';
+import { reportError } from './server/report-error';
 
 /**
  * Catches server errors that escaped a route handler or a Server Component.
