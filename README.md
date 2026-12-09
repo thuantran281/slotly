@@ -174,7 +174,7 @@ npm run smoke
 
 ### Dependency updates
 
-`.github/dependabot.yml` opens grouped weekly PRs: Prisma client and CLI move together, and the remaining dev dependencies batch into one PR. Major bumps for Prisma, Next.js, and React are ignored on purpose — they are deliberate upgrades, not PR-bot work. Merging a dependency PR is the CVE fix path: run `npm run typecheck`, `npm test`, and `npx next build` first, and remember Vercel keeps every deployment, so a bad release is one Instant Rollback away.
+`.github/dependabot.yml` opens grouped weekly PRs: Prisma client and CLI move together, and the remaining dev dependencies batch their minor and patch updates into one PR. Majors are kept out of the group so each one arrives on its own, and major bumps for Prisma, Next.js, React, and `@types/node` are ignored on purpose — `@types/node` tracks the Node 20 runtime, and the rest are deliberate upgrades rather than PR-bot work. Merging a dependency PR is the CVE fix path: run `npm run typecheck`, `npm test`, and `npx next build` first, and remember Vercel keeps every deployment, so a bad release is one Instant Rollback away.
 
 ### CI
 

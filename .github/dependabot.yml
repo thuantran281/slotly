@@ -14,13 +14,21 @@ updates:
         patterns:
           - prisma
           - '@prisma/*'
+      # Majors stay out of the group so each one arrives as its own PR.
       dev-dependencies:
         dependency-type: development
+        update-types:
+          - minor
+          - patch
         exclude-patterns:
           - prisma
           - '@prisma/*'
     ignore:
       # Majors are breaking by definition; upgrade them deliberately, not in a PR bot.
+      # @types/node tracks the runtime major (engines.node and CI, both 20).
+      - dependency-name: '@types/node'
+        update-types:
+          - version-update:semver-major
       - dependency-name: prisma
         update-types:
           - version-update:semver-major
