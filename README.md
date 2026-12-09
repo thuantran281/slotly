@@ -186,7 +186,7 @@ npm run smoke
 
 `.github/workflows/dependency-review.yml` fails a pull request that introduces a high-severity vulnerable dependency.
 
-Once the first run is green, add `Verify` and `Dependency review` as required status checks in the `main` ruleset. The CI job has read-only repository permissions.
+Once the first run is green, add `Verify` and `Dependency review` as required status checks in the `main` ruleset. Both workflows have read-only repository permissions.
 
 ### End-to-end tests
 
