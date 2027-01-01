@@ -3,6 +3,7 @@ import {
   bookingPriceCents,
   canChangeStatusNow,
   canModifyBooking,
+  canStaffModifyBooking,
   canTransition,
   isActiveStatus,
 } from '../../src/lib/booking-rules';
@@ -54,6 +55,40 @@ describe('booking rules', () => {
 
   it('derives price from the service record', () => {
     expect(bookingPriceCents({ priceCents: 3500 })).toBe(3500);
+  });
+
+  it('allows staff overrides only for active bookings before the start', () => {
+    const startsAt = new Date('2026-03-03T12:00:00.000Z');
+    const insideCutoff = new Date('2026-03-03T11:00:00.000Z');
+    const atStart = new Date('2026-03-03T12:00:00.000Z');
+
+    expect(
+      canStaffModifyBooking({
+        status: 'CONFIRMED',
+        startsAt,
+        now: insideCutoff,
+      }),
+    ).toBe(true);
+    expect(
+      canStaffModifyBooking({ status: 'PENDING', startsAt, now: insideCutoff }),
+    ).toBe(true);
+    expect(
+      canStaffModifyBooking({ status: 'CONFIRMED', startsAt, now: atStart }),
+    ).toBe(false);
+    expect(
+      canStaffModifyBooking({
+        status: 'IN_PROGRESS',
+        startsAt,
+        now: insideCutoff,
+      }),
+    ).toBe(false);
+    expect(
+      canStaffModifyBooking({
+        status: 'CANCELLED',
+        startsAt,
+        now: insideCutoff,
+      }),
+    ).toBe(false);
   });
 
   it('only allows status actions around the appointment time', () => {

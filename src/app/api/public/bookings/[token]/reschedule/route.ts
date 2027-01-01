@@ -1,15 +1,8 @@
 import { after } from 'next/server';
-import { z } from 'zod';
+import { rescheduleBookingSchema } from '@/lib/schemas';
 import { rescheduleBookingByToken } from '@/server/manage-booking';
 import { drainEmailOutbox } from '@/server/email-outbox';
 import { apiErrorResponse } from '@/server/api-error';
-
-const rescheduleSchema = z.object({
-  startsAt: z
-    .string()
-    .refine((value) => !Number.isNaN(Date.parse(value)), 'Invalid ISO date')
-    .transform((value) => new Date(value)),
-});
 
 export async function POST(
   request: Request,
@@ -23,7 +16,7 @@ export async function POST(
     return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const parsed = rescheduleSchema.safeParse(body);
+  const parsed = rescheduleBookingSchema.safeParse(body);
   if (!parsed.success) {
     return Response.json(
       { error: 'Invalid request', details: parsed.error.flatten() },

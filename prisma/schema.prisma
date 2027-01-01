@@ -34,15 +34,17 @@ model Business {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  businessId   String
-  business     Business @relation(fields: [businessId], references: [id])
-  email        String   @unique
-  passwordHash String
-  name         String
-  role         Role
-  stylistId    String?  @unique
-  stylist      Stylist? @relation(fields: [stylistId], references: [id])
+  id                  String    @id @default(cuid())
+  businessId          String
+  business            Business  @relation(fields: [businessId], references: [id])
+  email               String    @unique
+  passwordHash        String
+  name                String
+  role                Role
+  stylistId           String?   @unique
+  stylist             Stylist?  @relation(fields: [stylistId], references: [id])
+  cancelledBookings   Booking[] @relation("BookingCancelledBy")
+  rescheduledBookings Booking[] @relation("BookingRescheduledBy")
 }
 
 model Stylist {
@@ -122,24 +124,32 @@ model RateLimitBucket {
 }
 
 model Booking {
-  id           String        @id @default(cuid())
-  businessId   String
-  business     Business      @relation(fields: [businessId], references: [id])
-  stylistId    String
-  stylist      Stylist       @relation(fields: [stylistId], references: [id])
-  serviceId    String
-  service      Service       @relation(fields: [serviceId], references: [id])
-  customerId   String
-  customer     Customer      @relation(fields: [customerId], references: [id])
-  startsAt     DateTime
-  endsAt       DateTime
-  blockedUntil DateTime
-  status       BookingStatus @default(CONFIRMED)
-  cancelToken  String        @unique
-  notes        String?
-  cancelledAt  DateTime?
-  createdAt    DateTime      @default(now())
-  emails       EmailOutbox[]
+  id                  String        @id @default(cuid())
+  businessId          String
+  business            Business      @relation(fields: [businessId], references: [id])
+  stylistId           String
+  stylist             Stylist       @relation(fields: [stylistId], references: [id])
+  serviceId           String
+  service             Service       @relation(fields: [serviceId], references: [id])
+  customerId          String
+  customer            Customer      @relation(fields: [customerId], references: [id])
+  startsAt            DateTime
+  endsAt              DateTime
+  blockedUntil        DateTime
+  status              BookingStatus @default(CONFIRMED)
+  cancelToken         String        @unique
+  notes               String?
+  cancelledAt         DateTime?
+  /// Staff user who cancelled the booking; null for customer-initiated cancels.
+  cancelledByUserId   String?
+  cancelledByUser     User?         @relation("BookingCancelledBy", fields: [cancelledByUserId], references: [id], onDelete: SetNull)
+  rescheduledAt       DateTime?
+  /// Staff user who last rescheduled the booking; null for customer reschedules.
+  rescheduledByUserId String?
+  rescheduledByUser   User?         @relation("BookingRescheduledBy", fields: [rescheduledByUserId], references: [id], onDelete: SetNull)
+  rescheduledFrom     DateTime?
+  createdAt           DateTime      @default(now())
+  emails              EmailOutbox[]
 }
 
 enum EmailDeliveryStatus {

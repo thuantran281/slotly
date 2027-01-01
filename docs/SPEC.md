@@ -101,9 +101,13 @@ model Booking {
   endsAt       DateTime      // UTC
   blockedUntil DateTime      // endsAt + buffer; used for overlap checks
   status       BookingStatus @default(CONFIRMED)
-  cancelToken  String        @unique   // emailed manage link
-  notes        String?
-  cancelledAt  DateTime?
+  cancelToken         String        @unique   // emailed manage link
+  notes               String?
+  cancelledAt         DateTime?
+  cancelledByUserId   String?       // staff actor; null for customer cancel
+  rescheduledAt       DateTime?
+  rescheduledByUserId String?       // staff actor; null for customer reschedule
+  rescheduledFrom     DateTime?     // previous startsAt after a reschedule
 }
 
 enum Role          { OWNER STYLIST }
@@ -199,6 +203,9 @@ GET/PUT         /api/stylists/[id]/availability
 POST            /api/stylists/[id]/time-off
 GET             /api/staff/bookings?from=&to=&stylistId=&status=
 PATCH           /api/staff/bookings/[id]       → status: in_progress | completed | no_show
+GET             /api/staff/bookings/[id]/availability?from=&to=
+POST            /api/staff/bookings/[id]/cancel
+POST            /api/staff/bookings/[id]/reschedule → { startsAt }
 ```
 
 ### Availability response
@@ -219,7 +226,7 @@ PATCH           /api/staff/bookings/[id]       → status: in_progress | complet
 | `/book/[slug]` | Pick service → stylist (or "Any stylist") → date → slot → details |
 | `/b/[token]` | "Your appointment" — cancel / reschedule within cutoff; download `.ics` |
 | `/login` | Staff login |
-| `/dashboard` | Week calendar, bookings-this-week count, booking list, filters |
+| `/dashboard` | Week calendar, bookings-this-week count, booking list, filters, status actions, staff cancel/reschedule override |
 | `/dashboard/services` | Service CRUD |
 | `/dashboard/stylists` | Stylist CRUD + service assignment |
 | `/dashboard/availability` | Weekly rules + time off |

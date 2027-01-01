@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   addDaysToDay,
@@ -14,6 +14,7 @@ import type { SessionUser } from '@/lib/auth';
 import { EARLY_STATUS_GRACE_MIN } from '@/lib/booking-rules';
 import { getJson, toErrorMessage } from '@/lib/api-error';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/feedback';
+import { RescheduleDialog } from './reschedule-dialog';
 
 type Booking = {
   id: string;
@@ -76,6 +77,8 @@ export function DashboardClient({
   );
   const [view, setView] = useState<View>('list');
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [rescheduleFor, setRescheduleFor] = useState<Booking | null>(null);
+  const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 60_000);
@@ -143,6 +146,139 @@ export function DashboardClient({
       canStart: nowMs >= startMs - graceMs,
       canNoShow: nowMs >= startMs,
     };
+  }
+
+  function canStaffOverride(booking: Booking) {
+    return (
+      (booking.status === 'PENDING' || booking.status === 'CONFIRMED') &&
+      new Date(booking.startsAt).getTime() > nowMs
+    );
+  }
+
+  async function cancelBooking(booking: Booking) {
+    if (
+      !confirm(
+        `Cancel ${booking.customer.name}'s ${booking.service.name} appointment?`,
+      )
+    ) {
+      return;
+    }
+    setError(null);
+    setBusyBookingId(booking.id);
+    try {
+      await getJson(
+        `/api/staff/bookings/${booking.id}/cancel`,
+        { method: 'POST' },
+        'Cancel failed',
+      );
+      await load();
+    } catch (e: unknown) {
+      setError(toErrorMessage(e, 'Cancel failed'));
+    } finally {
+      setBusyBookingId(null);
+    }
+  }
+
+  function bookingActions(booking: Booking, compact = false): ReactNode {
+    const timing = statusTiming(booking.startsAt);
+    const canOverride = canStaffOverride(booking);
+    const buttonClass = compact
+      ? 'whitespace-nowrap rounded border border-zinc-300 px-1.5 py-0.5 disabled:opacity-50'
+      : 'rounded-md border border-zinc-300 px-2 py-1 text-xs disabled:opacity-50';
+    const busy = busyBookingId === booking.id;
+    const actions: ReactNode[] = [];
+
+    if (canOverride) {
+      actions.push(
+        <button
+          key="reschedule"
+          type="button"
+          disabled={busy}
+          onClick={() => setRescheduleFor(booking)}
+          className={buttonClass}
+        >
+          Reschedule
+        </button>,
+        <button
+          key="cancel"
+          type="button"
+          disabled={busy}
+          onClick={() => void cancelBooking(booking)}
+          className={buttonClass}
+        >
+          Cancel
+        </button>,
+      );
+    }
+    if (booking.status === 'CONFIRMED' && timing.canStart) {
+      actions.push(
+        <button
+          key="start"
+          type="button"
+          onClick={() => void setBookingStatus(booking.id, 'IN_PROGRESS')}
+          className={buttonClass}
+        >
+          Start
+        </button>,
+      );
+      if (timing.canNoShow) {
+        actions.push(
+          <button
+            key="no-show"
+            type="button"
+            onClick={() => void setBookingStatus(booking.id, 'NO_SHOW')}
+            className={buttonClass}
+          >
+            No-show
+          </button>,
+        );
+      }
+    }
+    if (booking.status === 'IN_PROGRESS') {
+      actions.push(
+        <button
+          key="complete"
+          type="button"
+          onClick={() => void setBookingStatus(booking.id, 'COMPLETED')}
+          className={buttonClass}
+        >
+          Complete
+        </button>,
+        <button
+          key="no-show"
+          type="button"
+          onClick={() => void setBookingStatus(booking.id, 'NO_SHOW')}
+          className={buttonClass}
+        >
+          No-show
+        </button>,
+      );
+    }
+
+    if (actions.length === 0) {
+      return (
+        <span
+          className="text-zinc-400"
+          title={
+            booking.status === 'CONFIRMED'
+              ? `Actions unlock ${EARLY_STATUS_GRACE_MIN} min before the start`
+              : undefined
+          }
+        >
+          —
+        </span>
+      );
+    }
+
+    return (
+      <div
+        className={
+          compact ? 'mt-2 flex flex-wrap gap-1' : 'flex flex-wrap gap-2'
+        }
+      >
+        {actions}
+      </div>
+    );
   }
 
   async function logout() {
@@ -321,7 +457,10 @@ export function DashboardClient({
                 : `${bookings.length} booking${bookings.length === 1 ? '' : 's'} ${status || stylistId ? 'match' : 'this week'}`}
             </span>
             <span>
-              {formatDayLabel(weekStartDay, { month: 'short', day: 'numeric' })}{' '}
+              {formatDayLabel(weekStartDay, {
+                month: 'short',
+                day: 'numeric',
+              })}{' '}
               -{' '}
               {formatDayLabel(addDaysToDay(weekStartDay, 6), {
                 month: 'short',
@@ -393,7 +532,6 @@ export function DashboardClient({
                   </tr>
                 ) : (
                   bookings.map((b) => {
-                    const timing = statusTiming(b.startsAt);
                     return (
                       <tr
                         key={b.id}
@@ -425,60 +563,7 @@ export function DashboardClient({
                           </span>
                         </td>
                         <td className="px-4 py-3">{b.status}</td>
-                        <td className="px-4 py-3">
-                          {b.status === 'CONFIRMED' && timing.canStart ? (
-                            <div className="flex gap-2">
-                              <button
-                                onClick={() =>
-                                  void setBookingStatus(b.id, 'IN_PROGRESS')
-                                }
-                                className="rounded-md border border-zinc-300 px-2 py-1 text-xs"
-                              >
-                                Start
-                              </button>
-                              {timing.canNoShow && (
-                                <button
-                                  onClick={() =>
-                                    void setBookingStatus(b.id, 'NO_SHOW')
-                                  }
-                                  className="rounded-md border border-zinc-300 px-2 py-1 text-xs"
-                                >
-                                  No-show
-                                </button>
-                              )}
-                            </div>
-                          ) : b.status === 'IN_PROGRESS' ? (
-                            <div className="flex gap-2">
-                              <button
-                                onClick={() =>
-                                  void setBookingStatus(b.id, 'COMPLETED')
-                                }
-                                className="rounded-md border border-zinc-300 px-2 py-1 text-xs"
-                              >
-                                Complete
-                              </button>
-                              <button
-                                onClick={() =>
-                                  void setBookingStatus(b.id, 'NO_SHOW')
-                                }
-                                className="rounded-md border border-zinc-300 px-2 py-1 text-xs"
-                              >
-                                No-show
-                              </button>
-                            </div>
-                          ) : (
-                            <span
-                              className="text-zinc-400"
-                              title={
-                                b.status === 'CONFIRMED'
-                                  ? `Actions unlock ${EARLY_STATUS_GRACE_MIN} min before the start`
-                                  : undefined
-                              }
-                            >
-                              —
-                            </span>
-                          )}
-                        </td>
+                        <td className="px-4 py-3">{bookingActions(b)}</td>
                       </tr>
                     );
                   })
@@ -523,7 +608,6 @@ export function DashboardClient({
                           </div>
                         ) : (
                           dayBookings.map((b) => {
-                            const timing = statusTiming(b.startsAt);
                             return (
                               <div
                                 key={b.id}
@@ -556,59 +640,13 @@ export function DashboardClient({
                                 <div className="mt-1 inline-flex items-center gap-1 text-zinc-600">
                                   <span
                                     className="h-2 w-2 rounded-full"
-                                    style={{ backgroundColor: b.stylist.color }}
+                                    style={{
+                                      backgroundColor: b.stylist.color,
+                                    }}
                                   />
                                   {b.stylist.name}
                                 </div>
-                                {b.status === 'CONFIRMED' &&
-                                  timing.canStart && (
-                                    <div className="mt-2 flex flex-wrap gap-1">
-                                      <button
-                                        onClick={() =>
-                                          void setBookingStatus(
-                                            b.id,
-                                            'IN_PROGRESS',
-                                          )
-                                        }
-                                        className="whitespace-nowrap rounded border border-zinc-300 px-1.5 py-0.5"
-                                      >
-                                        Start
-                                      </button>
-                                      {timing.canNoShow && (
-                                        <button
-                                          onClick={() =>
-                                            void setBookingStatus(
-                                              b.id,
-                                              'NO_SHOW',
-                                            )
-                                          }
-                                          className="whitespace-nowrap rounded border border-zinc-300 px-1.5 py-0.5"
-                                        >
-                                          No-show
-                                        </button>
-                                      )}
-                                    </div>
-                                  )}
-                                {b.status === 'IN_PROGRESS' && (
-                                  <div className="mt-2 flex flex-wrap gap-1">
-                                    <button
-                                      onClick={() =>
-                                        void setBookingStatus(b.id, 'COMPLETED')
-                                      }
-                                      className="whitespace-nowrap rounded border border-zinc-300 px-1.5 py-0.5"
-                                    >
-                                      Complete
-                                    </button>
-                                    <button
-                                      onClick={() =>
-                                        void setBookingStatus(b.id, 'NO_SHOW')
-                                      }
-                                      className="whitespace-nowrap rounded border border-zinc-300 px-1.5 py-0.5"
-                                    >
-                                      No-show
-                                    </button>
-                                  </div>
-                                )}
+                                {bookingActions(b, true)}
                               </div>
                             );
                           })
@@ -622,6 +660,14 @@ export function DashboardClient({
           </div>
         )}
       </div>
+      {rescheduleFor && (
+        <RescheduleDialog
+          booking={rescheduleFor}
+          timeZone={timeZone}
+          onClose={() => setRescheduleFor(null)}
+          onDone={load}
+        />
+      )}
     </main>
   );
 }

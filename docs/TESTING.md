@@ -10,8 +10,8 @@ This is a deliberate, small suite. No snapshot tests, no visual regression, no m
 
 | Type | Need | Tool | Scope | Target count |
 |---|---|---|---|---|
-| **Unit** | **Must** | Vitest | Pure rules in `src/lib/` | 120 tests |
-| **Integration** | **Must** | Vitest + test Postgres | Server functions, DB constraint, permissions | 15 tests |
+| **Unit** | **Must** | Vitest | Pure rules in `src/lib/` | 121 tests |
+| **Integration** | **Must** | Vitest + test Postgres | Server functions, DB constraint, permissions | 23 tests |
 | **End-to-end** | **Must (limited)** | Playwright | 2–4 critical user journeys | 4 tests |
 | **Smoke** | **Nice, trivial** | script / Playwright | Deployed URL responds | 2 checks |
 | **Performance** | **Manual only** | stopwatch / browser devtools | One latency measurement | 1 number in README |
@@ -47,6 +47,7 @@ Fast, no database, no network. These test the business rules from `REQUIREMENTS.
 16. Terminal states cannot be reopened
 17. Price is taken from `Service`, ignoring any client-supplied value
 18. Status actions are time-guarded: start/complete unlock 15 minutes before the start, no-show only at/after it
+19. Staff override cancellation/reschedule is allowed for active bookings before the start (even inside the customer 24h cutoff), and rejected after start or for non-active statuses
 
 ### `rate-limit.test.ts`
 
@@ -101,6 +102,7 @@ Use a **separate test database** (`TEST_DATABASE_URL`) — a local Postgres or a
 9. **Two concurrent creates for the same slot → one success, one `409`** (BR-03, the most important test in the project)
 10. A failed outbox delivery stays `PENDING` with backoff, is not retried early, then becomes `SENT`; exhausted attempts become `FAILED`; a drain can target one booking
 11. The calendar route returns a `text/calendar` attachment, marks a cancelled booking as `CANCELLED`, and returns `404` for an unknown token (FR-17)
+12. Staff overrides: owner/stylist permissions, cancel/reschedule inside the 24h cutoff with audit fields and customer + staff outbox rows, conflict rejection, the started-booking guard, the unchanged customer cutoff, staff availability excluding the booking being moved, and a customer reschedule clearing the prior staff actor
 
 ---
 
@@ -176,8 +178,8 @@ CI runs the format check, typecheck, unit and integration tests, and the product
 
 ## 9. Definition of done
 
-- [x] Unit tests pass, covering every Must business rule (120 passing, including DST, business-zone day ranges, rate limiting, the seed guard, security headers, error-report scrubbing, the health probe, calendar folding, and outbox backoff)
-- [x] 15 integration tests pass, including the concurrent-booking, outbox retry, and calendar route tests
+- [x] Unit tests pass, covering every Must business rule (121 passing, including DST, business-zone day ranges, rate limiting, the seed guard, security headers, error-report scrubbing, the health probe, calendar folding, outbox backoff, and staff override guards)
+- [x] 23 integration tests pass, including the concurrent-booking, outbox retry, calendar route, and staff override tests
 - [x] 4 Playwright journeys pass (auth guard, owner sign-in/out, booking + cancel, reschedule)
 - [x] Smoke check passes on the live URL
 - [x] One measured availability latency recorded in the README (29ms median locally, "Any stylist", 3 stylists)

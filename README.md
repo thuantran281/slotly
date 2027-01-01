@@ -11,12 +11,13 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] Neon database connected and migrated
 - [x] Public read APIs (services, stylists, availability)
 - [x] Public booking creation API with DB overlap protection
-- [x] Unit tests (120) + 15 integration tests (including the concurrency guard)
+- [x] Unit tests (121) + 23 integration tests (including the concurrency guard)
 - [x] Playwright E2E (4 journeys) against a disposable database
 - [x] Public booking UI (`/book/[slug]`)
 - [x] Manage booking flow (`/b/[token]`, cancel/reschedule with 24h cutoff)
 - [x] Staff auth/dashboard (session login, protected `/dashboard`, role-filtered bookings)
 - [x] Start / complete / no-show bookings, time-guarded so future appointments can't be actioned
+- [x] Staff/owner override: cancel or move upcoming bookings from the dashboard, even inside the customer 24h cutoff, with audit fields and customer/staff emails
 - [x] Week calendar dashboard view (FR-12) with a bookings-this-week count (FR-18)
 - [x] "Any stylist" option in the booking flow (FR-11)
 - [x] "Add to calendar" `.ics` download for customers (FR-17)
@@ -55,7 +56,7 @@ Failure states are explicit rather than raw errors:
 - `src/server` — Prisma access, the notification outbox, email delivery, error monitoring/reporting.
 - `src/components` — shared UI primitives (loading, empty, error states).
 - Data safety — bookings are inserted inside a transaction guarded by a Postgres exclusion constraint (`no_overlap`) with a `409` mapping for conflicts.
-- Notifications — each booking change writes rendered emails to an `EmailOutbox` row in the same transaction, then delivers them immediately; the cron route retries failures with backoff.
+- Notifications — each booking change writes rendered emails to an `EmailOutbox` row in the same transaction; route handlers deliver them after the response, and the dashboard drain plus daily cron retry failures with backoff.
 
 ## Quick facts
 
@@ -81,7 +82,7 @@ Failure states are explicit rather than raw errors:
 ## Known limitations / future work
 
 - **Notifications are best-effort once, then retried.** Bookings and their outbox rows commit together, and failures are retried with backoff, but delivery is at-least-once: a crash mid-send can duplicate a message. Customers and staff still cannot opt out of notifications.
-- **The dashboard manages bookings, not the catalogue.** Services, stylists, weekly availability, and time off each have their own page; booking notes are read-only in the dashboard.
+- **The dashboard manages bookings, not the catalogue.** Staff can start, complete, no-show, cancel, or reschedule upcoming bookings from the dashboard; services, stylists, weekly availability, and time off each have their own page, and booking notes are read-only in the dashboard. Customer token links still enforce the 24h cutoff.
 - **`PENDING` is reserved.** It exists in the `BookingStatus` enum for a future approval flow, but no code path creates it today.
 - **Not built:** notification preferences, analytics, deployment automation beyond Vercel's Git integration, and more Playwright journeys. The four E2E journeys cover auth, book/cancel, and reschedule; new rules are covered by unit and integration tests instead.
 - **One salon per deployment.** There is no self-serve tenant signup or multi-business dashboard.
@@ -120,7 +121,7 @@ CRON_SECRET=replace-with-a-long-random-secret
 
 `SITE_URL` is server-only; do not add a `NEXT_PUBLIC_` prefix because this value is only needed for emailed links.
 
-Each new booking emails the customer a confirmation with the manage link and emails the business owner plus the assigned stylist (deduped) a summary with the customer's contact details and notes. Cancelling emails the customer a cancellation receipt and links back to the public booking page; rescheduling emails the new time and keeps the manage link. The owner and assigned stylist also receive a short notice whenever a customer cancels or reschedules. The customer's manage page and confirmation both offer an `.ics` download so the appointment can be added to a calendar.
+Each new booking emails the customer a confirmation with the manage link and emails the business owner plus the assigned stylist (deduped) a summary with the customer's contact details and notes. Cancelling emails the customer a cancellation receipt and links back to the public booking page; rescheduling emails the new time and keeps the manage link. The owner and assigned stylist also receive a short notice whenever a customer cancels or reschedules. Staff can also cancel or reschedule upcoming bookings from the dashboard; that override works inside the customer 24h cutoff but not after the appointment has started, re-checks the target slot, records audit fields, and sends the same customer and staff notices. The customer's manage page and confirmation both offer an `.ics` download so the appointment can be added to a calendar.
 
 If email is not configured, local development logs both messages instead. Production reports a configuration error; the booking still succeeds and the outbox keeps the message for when email is fixed.
 
@@ -157,7 +158,7 @@ If `ERROR_WEBHOOK_URL` is unset, reports stay in the Vercel function log. Moving
 ```bash
 npm run typecheck        # TypeScript
 npm test                 # Unit tests (tests/unit)
-npm run test:integration # Resets TEST_DATABASE_URL, then runs 15 integration tests
+npm run test:integration # Resets TEST_DATABASE_URL, then runs 23 integration tests
 npm run test:e2e         # Playwright journeys; requires E2E_DATABASE_URL
 npm run build            # Production build
 npm run format           # Prettier: single quotes, JSX attributes stay double

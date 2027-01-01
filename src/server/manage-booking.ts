@@ -1,22 +1,15 @@
-import { Prisma, type BookingStatus } from '@prisma/client';
+import type { BookingStatus } from '@prisma/client';
 import { prisma } from '@/lib/db';
+import { canModifyBooking, canTransition } from '@/lib/booking-rules';
 import {
-  ACTIVE_STATUSES,
-  canModifyBooking,
-  canTransition,
-} from '@/lib/booking-rules';
-import { getAvailableSlots } from '@/lib/slots';
-import { businessZone } from '@/lib/timezone';
-import {
-  composeBookingCancellation,
-  composeBookingReschedule,
-  composeStaffBookingCancellation,
-  composeStaffBookingReschedule,
-} from '@/server/email';
+  bookingDetailSelect,
+  cancellationEmails,
+  rescheduleEmails,
+  type BookingDetail,
+} from '@/server/booking-notifications';
 import { enqueueEmails } from '@/server/email-outbox';
 import { isNoOverlapError } from '@/server/prisma-errors';
-import { staffRecipientEmails } from '@/server/staff-recipients';
-import { DateTime } from 'luxon';
+import { findRescheduleSlot } from '@/server/reschedule-slot';
 
 export class ManageBookingError extends Error {
   status: number;
@@ -25,47 +18,6 @@ export class ManageBookingError extends Error {
     this.status = status;
   }
 }
-
-const bookingSelect = {
-  id: true,
-  status: true,
-  startsAt: true,
-  endsAt: true,
-  blockedUntil: true,
-  cancelToken: true,
-  notes: true,
-  cancelledAt: true,
-  customer: {
-    select: { name: true, email: true, phone: true },
-  },
-  service: {
-    select: {
-      id: true,
-      name: true,
-      durationMin: true,
-      bufferAfterMin: true,
-      priceCents: true,
-    },
-  },
-  stylist: {
-    select: {
-      id: true,
-      name: true,
-      color: true,
-      user: { select: { email: true } },
-    },
-  },
-  business: {
-    select: {
-      slug: true,
-      timezone: true,
-      name: true,
-      users: { where: { role: 'OWNER' }, select: { email: true } },
-    },
-  },
-} as const;
-
-type BookingRecord = Prisma.BookingGetPayload<{ select: typeof bookingSelect }>;
 
 export interface PublicBookingView {
   booking: {
@@ -91,7 +43,7 @@ export interface PublicBookingView {
   business: { slug: string; timezone: string; name: string };
 }
 
-function toView(booking: BookingRecord, now = new Date()): PublicBookingView {
+function toView(booking: BookingDetail, now = new Date()): PublicBookingView {
   return {
     booking: {
       id: booking.id,
@@ -135,43 +87,10 @@ function toView(booking: BookingRecord, now = new Date()): PublicBookingView {
 async function findByToken(token: string) {
   const booking = await prisma.booking.findUnique({
     where: { cancelToken: token },
-    select: bookingSelect,
+    select: bookingDetailSelect,
   });
   if (!booking) throw new ManageBookingError(404, 'Booking not found');
   return booking;
-}
-
-function emailDetails(booking: BookingRecord) {
-  return {
-    bookingId: booking.id,
-    to: booking.customer.email,
-    customerName: booking.customer.name,
-    businessName: booking.business.name,
-    serviceName: booking.service.name,
-    stylistName: booking.stylist.name,
-    startsAt: booking.startsAt,
-    timezone: booking.business.timezone,
-  };
-}
-
-function staffEmailDetails(booking: BookingRecord) {
-  return {
-    bookingId: booking.id,
-    to: staffRecipientEmails([
-      ...booking.business.users.map((user) => user.email),
-      booking.stylist.user?.email,
-    ]),
-    customerName: booking.customer.name,
-    customerEmail: booking.customer.email,
-    customerPhone: booking.customer.phone,
-    notes: booking.notes,
-    businessName: booking.business.name,
-    serviceName: booking.service.name,
-    stylistName: booking.stylist.name,
-    startsAt: booking.startsAt,
-    timezone: booking.business.timezone,
-    dashboardPath: '/dashboard',
-  };
 }
 
 export async function getBookingByToken(
@@ -205,16 +124,10 @@ export async function cancelBookingByToken(
     const booking = await tx.booking.update({
       where: { id: existing.id },
       data: { status: 'CANCELLED', cancelledAt: now },
-      select: bookingSelect,
+      select: bookingDetailSelect,
     });
 
-    await enqueueEmails(tx, [
-      composeBookingCancellation({
-        ...emailDetails(booking),
-        rebookPath: `/book/${booking.business.slug}`,
-      }),
-      composeStaffBookingCancellation(staffEmailDetails(booking)),
-    ]);
+    await enqueueEmails(tx, cancellationEmails(booking));
 
     return booking;
   });
@@ -223,10 +136,6 @@ export async function cancelBookingByToken(
   // kick or provider failure stays queued for the retry/cron safety nets. The
   // cancellation itself is already committed.
   return toView(updated, now);
-}
-
-function sameInstant(a: Date, b: Date) {
-  return a.getTime() === b.getTime();
 }
 
 export async function rescheduleBookingByToken(
@@ -254,65 +163,20 @@ export async function rescheduleBookingByToken(
     );
   }
 
-  const service = existing.service;
-  const stylist = await prisma.stylist.findUnique({
-    where: { id: existing.stylist.id },
-    select: {
-      id: true,
-      isActive: true,
-      availability: {
-        select: { weekday: true, startTime: true, endTime: true },
-      },
-    },
-  });
-  if (!stylist || !stylist.isActive)
-    throw new ManageBookingError(409, 'Stylist unavailable');
-
-  const zone = businessZone(existing.business.timezone);
-  const dayStart = DateTime.fromJSDate(newStartsAt, { zone }).startOf('day');
-  if (!dayStart.isValid) throw new ManageBookingError(400, 'Invalid startsAt');
-  const rangeStart = dayStart.toJSDate();
-  const rangeEnd = dayStart.plus({ days: 1 }).toJSDate();
-
-  const [bookings, timeOff] = await Promise.all([
-    prisma.booking.findMany({
-      where: {
-        stylistId: stylist.id,
-        status: { in: [...ACTIVE_STATUSES] },
-        id: { not: existing.id },
-        startsAt: { lt: rangeEnd },
-        blockedUntil: { gt: rangeStart },
-      },
-      select: { startsAt: true, blockedUntil: true },
-    }),
-    prisma.timeOff.findMany({
-      where: {
-        stylistId: stylist.id,
-        startsAt: { lt: rangeEnd },
-        endsAt: { gt: rangeStart },
-      },
-      select: { startsAt: true, endsAt: true },
-    }),
-  ]);
-
-  const slots = getAvailableSlots({
-    service: {
-      durationMin: service.durationMin,
-      bufferAfterMin: service.bufferAfterMin,
-    },
-    rules: stylist.availability,
-    bookings,
-    timeOff,
-    rangeStart,
-    rangeEnd,
-    now,
+  const slotResult = await findRescheduleSlot({
+    bookingId: existing.id,
+    stylistId: existing.stylistId,
+    service: existing.service,
     timezone: existing.business.timezone,
+    newStartsAt,
+    now,
   });
+  if (!slotResult.ok) {
+    throw new ManageBookingError(slotResult.status, slotResult.message);
+  }
+  const slot = slotResult.slot;
 
-  const slot = slots.find((s) => sameInstant(s.startsAt, newStartsAt));
-  if (!slot) throw new ManageBookingError(409, 'Slot no longer available');
-
-  let updated: BookingRecord;
+  let updated: BookingDetail;
   try {
     updated = await prisma.$transaction(async (tx) => {
       const booking = await tx.booking.update({
@@ -321,21 +185,14 @@ export async function rescheduleBookingByToken(
           startsAt: slot.startsAt,
           endsAt: slot.endsAt,
           blockedUntil: slot.blockedUntil,
+          rescheduledAt: now,
+          rescheduledByUserId: null,
+          rescheduledFrom: existing.startsAt,
         },
-        select: bookingSelect,
+        select: bookingDetailSelect,
       });
 
-      await enqueueEmails(tx, [
-        composeBookingReschedule({
-          ...emailDetails(booking),
-          managePath: `/b/${booking.cancelToken}`,
-          previousStartsAt: existing.startsAt,
-        }),
-        composeStaffBookingReschedule({
-          ...staffEmailDetails(booking),
-          previousStartsAt: existing.startsAt,
-        }),
-      ]);
+      await enqueueEmails(tx, rescheduleEmails(booking, existing.startsAt));
 
       return booking;
     });
