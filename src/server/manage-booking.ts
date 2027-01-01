@@ -13,7 +13,7 @@ import {
   composeStaffBookingCancellation,
   composeStaffBookingReschedule,
 } from '@/server/email';
-import { drainEmailOutbox, enqueueEmails } from '@/server/email-outbox';
+import { enqueueEmails } from '@/server/email-outbox';
 import { isNoOverlapError } from '@/server/prisma-errors';
 import { staffRecipientEmails } from '@/server/staff-recipients';
 import { DateTime } from 'luxon';
@@ -219,10 +219,9 @@ export async function cancelBookingByToken(
     return booking;
   });
 
-  // Delivery is immediate when possible; failures stay queued for the cron
-  // route. The cancellation itself is already committed.
-  await drainEmailOutbox({ bookingId: updated.id });
-
+  // Delivery is kicked after the response is sent by the route handler; a lost
+  // kick or provider failure stays queued for the retry/cron safety nets. The
+  // cancellation itself is already committed.
   return toView(updated, now);
 }
 
@@ -346,9 +345,8 @@ export async function rescheduleBookingByToken(
     throw error;
   }
 
-  // Delivery is immediate when possible; failures stay queued for the cron
-  // route. The reschedule itself is already committed.
-  await drainEmailOutbox({ bookingId: updated.id });
-
+  // Delivery is kicked after the response is sent by the route handler; a lost
+  // kick or provider failure stays queued for the retry/cron safety nets. The
+  // reschedule itself is already committed.
   return toView(updated, now);
 }

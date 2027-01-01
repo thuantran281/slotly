@@ -126,15 +126,15 @@ If email is not configured, local development logs both messages instead. Produc
 
 ### Email outbox and retries
 
-Every notification is rendered and written to `EmailOutbox` inside the same transaction as the booking change. After the commit the app tries to deliver it immediately, so the customer normally receives the confirmation within the same request. If Resend fails, the row goes back to `PENDING` with `attempts` incremented and a widening retry gap (1m, 5m, 15m, 1h, 6h) up to six attempts, then `FAILED` for inspection. The error is reported with the booking id but never the recipient address or manage token.
+Every notification is rendered and written to `EmailOutbox` inside the same transaction as the booking change. After the response is sent, the route handler uses Next.js `after()` to try to deliver the affected booking's emails, so the customer normally receives the confirmation immediately without the booking request waiting on Resend. If Resend fails, the row goes back to `PENDING` with `attempts` incremented and a widening retry gap (1m, 5m, 15m, 1h, 6h) up to six attempts, then `FAILED` for inspection. The error is reported with the booking id but never the recipient address or manage token.
 
 Retries happen in three places:
 
-- immediately after each booking, cancel, or reschedule;
-- whenever the staff dashboard refreshes, as an opportunistic drain;
-- on the daily Vercel Cron call to `/api/cron/email-outbox`, which retries up to 50 rows and prunes sent mail older than 30 days.
+- after the response for each booking, cancel, or reschedule (for that booking);
+- after the response whenever the staff dashboard refreshes, as an opportunistic drain of up to 5 due rows;
+- on the daily Vercel Cron call to `/api/cron/email-outbox`, which retries up to 50 due rows and prunes sent mail older than 30 days.
 
-`CRON_SECRET` must match the value Vercel uses. Vercel sends it as `Authorization: Bearer <secret>`; without a configured secret the route is closed in production. Vercel Hobby only allows one cron run per day, which is why the dashboard drain exists. Claiming uses `FOR UPDATE SKIP LOCKED`, so overlapping workers do not send the same row concurrently. Delivery is at-least-once, not exactly-once.
+`CRON_SECRET` must match the value Vercel uses. Vercel sends it as `Authorization: Bearer <secret>`; without a configured secret the route is closed in production. Vercel Hobby only allows one cron run per day, which is why the post-response kicks exist; a busy deployment can raise cron frequency on Pro or replace it with a dedicated poller. Claiming uses `FOR UPDATE SKIP LOCKED`, so overlapping workers do not send the same row concurrently. Delivery is at-least-once, not exactly-once.
 
 ### Error monitoring
 

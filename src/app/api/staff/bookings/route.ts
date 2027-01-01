@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { requireSession } from '@/lib/auth';
 import { listStaffBookings } from '@/server/staff-bookings';
 import { drainEmailOutbox } from '@/server/email-outbox';
@@ -29,9 +29,10 @@ function parseStatus(value: string | null) {
 export async function GET(request: Request) {
   try {
     const session = await requireSession();
-    // Opening the dashboard also retries anything the outbox still owes, so a
-    // transient Resend outage heals without waiting for the daily cron.
-    await drainEmailOutbox({ limit: 5 });
+    // Opening the dashboard also retries anything the outbox still owes, after
+    // the response is sent, so a transient Resend outage heals without waiting
+    // for the daily cron and without adding latency to the booking list.
+    after(() => drainEmailOutbox({ limit: 5 }));
     const { searchParams } = new URL(request.url);
     const bookings = await listStaffBookings(session, {
       from: parseDate(searchParams.get('from')),

@@ -1,5 +1,7 @@
+import { after } from 'next/server';
 import { z } from 'zod';
 import { rescheduleBookingByToken } from '@/server/manage-booking';
+import { drainEmailOutbox } from '@/server/email-outbox';
 import { apiErrorResponse } from '@/server/api-error';
 
 const rescheduleSchema = z.object({
@@ -31,6 +33,7 @@ export async function POST(
 
   try {
     const result = await rescheduleBookingByToken(token, parsed.data.startsAt);
+    after(() => drainEmailOutbox({ bookingId: result.booking.id }));
     return Response.json(result);
   } catch (error) {
     return apiErrorResponse(error, {

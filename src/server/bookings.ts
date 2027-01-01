@@ -8,7 +8,7 @@ import {
   composeBookingConfirmation,
   composeStaffBookingNotification,
 } from '@/server/email';
-import { drainEmailOutbox, enqueueEmails } from '@/server/email-outbox';
+import { enqueueEmails } from '@/server/email-outbox';
 import { staffRecipientEmails } from '@/server/staff-recipients';
 import { isNoOverlapError } from '@/server/prisma-errors';
 import { ACTIVE_STATUSES, ANY_STYLIST_ID } from '@/lib/booking-rules';
@@ -308,11 +308,9 @@ export async function createPublicBooking(
 
   const managePath = `/b/${booking.cancelToken}`;
 
-  // Deliver immediately so the customer sees the confirmation right away. If
-  // Resend is down the row stays queued and the cron route retries it with
-  // backoff; the booking itself is already committed.
-  await drainEmailOutbox({ bookingId: booking.id });
-
+  // Delivery is kicked after the response is sent by the route handler. If
+  // that kick is lost or Resend is down, the row stays queued for the scheduled
+  // retry/cron safety net; the booking itself is already committed.
   return {
     booking: {
       id: booking.id,
