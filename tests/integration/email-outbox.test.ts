@@ -42,6 +42,7 @@ describeIntegration('email outbox (integration)', () => {
   let processEmailOutbox: typeof import('../../src/server/email-outbox').processEmailOutbox;
   let maxAttempts: number;
   let bookingId: string;
+  let businessId: string;
 
   beforeAll(async () => {
     process.env.DATABASE_URL = TEST_DATABASE_URL;
@@ -60,6 +61,7 @@ describeIntegration('email outbox (integration)', () => {
       },
       select: { id: true },
     });
+    businessId = business.id;
     const stylist = await prisma.stylist.create({
       data: { businessId: business.id, name: 'Taylor', color: '#111827' },
       select: { id: true },
@@ -75,7 +77,11 @@ describeIntegration('email outbox (integration)', () => {
       select: { id: true },
     });
     const customer = await prisma.customer.create({
-      data: { name: 'Test Customer', email: 'outbox@example.com' },
+      data: {
+        businessId: business.id,
+        name: 'Test Customer',
+        email: 'outbox@example.com',
+      },
       select: { id: true },
     });
     const booking = await prisma.booking.create({
@@ -106,7 +112,7 @@ describeIntegration('email outbox (integration)', () => {
 
   it('retries a failed delivery with backoff, then marks it sent', async () => {
     const now = new Date('2026-12-09T12:00:00.000Z');
-    await enqueueEmails(prisma, [{ ...email, bookingId }]);
+    await enqueueEmails(prisma, businessId, [{ ...email, bookingId }]);
     // The schema default is the database clock; backdate the row so the
     // injected `now` is treated as due regardless of when CI runs.
     await prisma.emailOutbox.updateMany({
@@ -157,6 +163,7 @@ describeIntegration('email outbox (integration)', () => {
     const now = new Date('2026-12-10T12:00:00.000Z');
     await prisma.emailOutbox.create({
       data: {
+        businessId,
         kind: 'staff notification',
         bookingId,
         to: ['owner@example.com'],
@@ -185,7 +192,7 @@ describeIntegration('email outbox (integration)', () => {
   it('drains only the requested booking', async () => {
     await prisma.emailOutbox.deleteMany();
     const now = new Date('2026-12-11T12:00:00.000Z');
-    await enqueueEmails(prisma, [
+    await enqueueEmails(prisma, businessId, [
       { ...email, kind: 'other booking', bookingId: null },
       { ...email, kind: 'this booking', bookingId },
     ]);
@@ -207,6 +214,101 @@ describeIntegration('email outbox (integration)', () => {
     expect(rows).toEqual([
       { kind: 'other booking', status: 'PENDING' },
       { kind: 'this booking', status: 'SENT' },
+    ]);
+  });
+
+  it('claims fairly across tenants so a backlog cannot starve another tenant', async () => {
+    await prisma.emailOutbox.deleteMany();
+    const busy = await prisma.business.create({
+      data: { name: 'Busy Salon', slug: 'busy-salon', timezone: 'UTC' },
+      select: { id: true },
+    });
+    const quiet = await prisma.business.create({
+      data: { name: 'Quiet Salon', slug: 'quiet-salon', timezone: 'UTC' },
+      select: { id: true },
+    });
+
+    const now = new Date('2026-12-12T12:00:00.000Z');
+    const older = new Date(now.getTime() - 60_000);
+
+    await enqueueEmails(
+      prisma,
+      busy.id,
+      Array.from({ length: 20 }, (_, i) => ({
+        ...email,
+        kind: `busy-${i}`,
+        bookingId: null,
+      })),
+    );
+    await enqueueEmails(prisma, quiet.id, [
+      { ...email, kind: 'quiet-1', bookingId: null },
+    ]);
+
+    // Busy tenant rows are older, so an unfair order would take the whole batch.
+    await prisma.emailOutbox.updateMany({
+      where: { businessId: busy.id },
+      data: { nextAttemptAt: older },
+    });
+    await prisma.emailOutbox.updateMany({
+      where: { businessId: quiet.id },
+      data: { nextAttemptAt: now },
+    });
+
+    const delivered: string[] = [];
+    const result = await processEmailOutbox({
+      now,
+      limit: 2,
+      deliver: async (outgoing) => {
+        delivered.push(outgoing.kind);
+      },
+    });
+
+    expect(result.sent).toBe(2);
+    expect(delivered).toContain('quiet-1');
+    expect(delivered.filter((kind) => kind.startsWith('busy-')).length).toBe(1);
+    expect(
+      await prisma.emailOutbox.count({
+        where: { businessId: busy.id, status: 'PENDING' },
+      }),
+    ).toBe(19);
+    expect(
+      await prisma.emailOutbox.count({
+        where: { businessId: quiet.id, status: 'SENT' },
+      }),
+    ).toBe(1);
+  });
+
+  it('drains only the requested tenant when a businessId is supplied', async () => {
+    await prisma.emailOutbox.deleteMany();
+    const other = await prisma.business.create({
+      data: { name: 'Other Salon', slug: 'other-salon', timezone: 'UTC' },
+      select: { id: true },
+    });
+    const now = new Date('2026-12-13T12:00:00.000Z');
+    await enqueueEmails(prisma, businessId, [
+      { ...email, kind: 'mine', bookingId: null },
+    ]);
+    await enqueueEmails(prisma, other.id, [
+      { ...email, kind: 'theirs', bookingId: null },
+    ]);
+    await prisma.emailOutbox.updateMany({
+      data: { nextAttemptAt: new Date(now.getTime() - 1_000) },
+    });
+
+    const result = await processEmailOutbox({
+      now,
+      businessId,
+      deliver: async () => undefined,
+    });
+    expect(result.sent).toBe(1);
+
+    const rows = await prisma.emailOutbox.findMany({
+      select: { kind: true, status: true },
+      orderBy: { kind: 'asc' },
+    });
+    expect(rows).toEqual([
+      { kind: 'mine', status: 'SENT' },
+      { kind: 'theirs', status: 'PENDING' },
     ]);
   });
 });

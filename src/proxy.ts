@@ -1,34 +1,61 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { jwtVerify } from 'jose';
+import { SESSION_COOKIE } from './lib/session-cookie';
+import { sessionSecretKey } from './lib/session-secret';
 
-const SESSION_COOKIE = 'slotly_session';
-
-type Payload = { role?: string; stylistId?: string | null };
-
-function secret() {
-  const value = process.env.SESSION_SECRET;
-  if (!value) return null;
-  return new TextEncoder().encode(value);
-}
+type Payload = {
+  id?: string;
+  email?: string;
+  name?: string;
+  role?: string;
+  stylistId?: string | null;
+  businessId?: string;
+  sessionVersion?: number;
+};
 
 async function readPayload(request: NextRequest): Promise<Payload | null> {
   const token = request.cookies.get(SESSION_COOKIE)?.value;
-  const key = secret();
-  if (!token || !key) return null;
+  if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, key);
+    const { payload } = await jwtVerify(token, sessionSecretKey(), {
+      algorithms: ['HS256'],
+    });
+    if (payload.role !== 'OWNER' && payload.role !== 'STYLIST') return null;
+    if (
+      typeof payload.id !== 'string' ||
+      typeof payload.email !== 'string' ||
+      typeof payload.name !== 'string' ||
+      typeof payload.businessId !== 'string' ||
+      payload.businessId.length === 0 ||
+      typeof payload.sessionVersion !== 'number' ||
+      !Number.isInteger(payload.sessionVersion) ||
+      payload.sessionVersion < 0
+    ) {
+      return null;
+    }
     return payload as Payload;
   } catch {
     return null;
   }
 }
 
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store',
+  'X-Robots-Tag': 'noindex',
+};
+
 function unauthorizedApi() {
-  return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  return NextResponse.json(
+    { error: 'Unauthorized' },
+    { status: 401, headers: NO_STORE_HEADERS },
+  );
 }
 
 function forbiddenApi() {
-  return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  return NextResponse.json(
+    { error: 'Forbidden' },
+    { status: 403, headers: NO_STORE_HEADERS },
+  );
 }
 
 export async function proxy(request: NextRequest) {

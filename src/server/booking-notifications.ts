@@ -43,6 +43,7 @@ export const bookingDetailSelect = {
   stylist: {
     select: {
       id: true,
+      businessId: true,
       name: true,
       color: true,
       user: { select: { email: true } },

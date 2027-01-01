@@ -56,6 +56,7 @@ function formatTime(iso: string, tz: string) {
 }
 
 export function BookingFlow({ slug }: { slug: string }) {
+  const [businessName, setBusinessName] = useState('Slotly');
   const [services, setServices] = useState<Service[]>([]);
   const [stylists, setStylists] = useState<Stylist[]>([]);
   const [slots, setSlots] = useState<string[]>([]);
@@ -89,11 +90,14 @@ export function BookingFlow({ slug }: { slug: string }) {
     let active = true;
     setLoadingServices(true);
     setError(null);
-    getJson<{ services: Service[]; timezone: string }>(
-      `/api/public/${slug}/services`,
-    )
+    getJson<{
+      services: Service[];
+      timezone: string;
+      business: { name: string };
+    }>(`/api/public/${slug}/services`)
       .then((data) => {
         if (!active) return;
+        setBusinessName(data.business?.name || 'Slotly');
         setServices(data.services);
         const zone = resolveTimeZone(data.timezone);
         setTimeZone(zone);
@@ -295,7 +299,7 @@ export function BookingFlow({ slug }: { slug: string }) {
     <main className="min-h-screen bg-zinc-50 px-6 py-12 text-zinc-900">
       <div className="mx-auto max-w-3xl">
         <p className="text-sm font-semibold uppercase tracking-widest text-rose-600">
-          Fade &amp; Co.
+          {businessName}
         </p>
         <h1 className="mt-3 text-4xl font-bold tracking-tight">
           Book an appointment

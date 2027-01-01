@@ -1,17 +1,37 @@
 import { z } from 'zod';
+import { MAX_AVAILABILITY_RANGE_MS } from '@/lib/availability-window';
 
 const isoDate = z
   .string()
   .refine((value) => !Number.isNaN(Date.parse(value)), 'Invalid ISO date')
   .transform((value) => new Date(value));
 
-export const availabilityQuerySchema = z.object({
-  stylistId: z.string().min(1),
-  serviceId: z.string().min(1),
-  from: isoDate,
-  to: isoDate,
-  tz: z.string().min(1).optional(),
-});
+export const availabilityQuerySchema = z
+  .object({
+    stylistId: z.string().min(1),
+    serviceId: z.string().min(1),
+    from: isoDate,
+    to: isoDate,
+    tz: z.string().min(1).optional(),
+  })
+  .superRefine((value, ctx) => {
+    const span = value.to.getTime() - value.from.getTime();
+    if (span <= 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['to'],
+        message: 'to must be after from',
+      });
+      return;
+    }
+    if (span > MAX_AVAILABILITY_RANGE_MS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['to'],
+        message: 'Date range is too large',
+      });
+    }
+  });
 
 export type AvailabilityQuery = z.infer<typeof availabilityQuerySchema>;
 

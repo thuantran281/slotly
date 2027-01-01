@@ -3,11 +3,12 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { getJson, toErrorMessage } from '@/lib/api-error';
+import { safeNextPath } from '@/lib/redirect';
 
 export function LoginForm() {
   const router = useRouter();
   const search = useSearchParams();
-  const next = search.get('next') || '/dashboard';
+  const next = safeNextPath(search.get('next'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +41,7 @@ export function LoginForm() {
     <main className="min-h-screen bg-zinc-50 px-6 py-12 text-zinc-900">
       <div className="mx-auto max-w-md rounded-2xl bg-white p-8 shadow-sm ring-1 ring-zinc-200">
         <p className="text-sm font-semibold uppercase tracking-widest text-rose-600">
-          Fade &amp; Co.
+          Slotly
         </p>
         <h1 className="mt-3 text-3xl font-bold tracking-tight">Staff login</h1>
         <p className="mt-2 text-sm text-zinc-600">
@@ -84,9 +85,6 @@ export function LoginForm() {
             {loading ? 'Signing in...' : 'Sign in'}
           </button>
         </form>
-        <p className="mt-4 text-xs text-zinc-500">
-          Demo owner: owner@fadeandco.test / password123
-        </p>
       </div>
     </main>
   );

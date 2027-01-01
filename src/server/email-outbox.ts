@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+﻿import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { deliverComposedEmail, type ComposedEmail } from '@/server/email';
 import { reportError } from '@/server/report-error';
@@ -24,6 +24,7 @@ export function retryDelayMs(attempts: number): number {
 }
 
 type OutboxRow = {
+  businessId: string;
   kind: string;
   bookingId: string | null;
   to: string[];
@@ -34,11 +35,18 @@ type OutboxRow = {
 /**
  * Converts rendered emails into outbox rows. Messages with no recipients are
  * dropped: a booking with no owner or stylist email simply has nothing to send.
+ * Rows always carry the tenant that produced them so delivery can be fair and
+ * scoped per business.
  */
-export function outboxRows(emails: ComposedEmail[]): OutboxRow[] {
+export function outboxRows(
+  businessId: string,
+  emails: ComposedEmail[],
+): OutboxRow[] {
+  if (!businessId) throw new Error('outboxRows requires a businessId');
   return emails
     .filter((email) => email.to.length > 0)
     .map((email) => ({
+      businessId,
       kind: email.kind,
       bookingId: email.bookingId,
       to: email.to,
@@ -54,9 +62,10 @@ export function outboxRows(emails: ComposedEmail[]): OutboxRow[] {
  */
 export async function enqueueEmails(
   db: Prisma.TransactionClient | typeof prisma,
+  businessId: string,
   emails: ComposedEmail[],
 ): Promise<void> {
-  const rows = outboxRows(emails);
+  const rows = outboxRows(businessId, emails);
   if (rows.length === 0) return;
   await db.emailOutbox.createMany({ data: rows });
 }
@@ -67,28 +76,51 @@ type ClaimedEmail = OutboxRow & { id: string; attempts: number };
  * Claims due rows with `SKIP LOCKED`, so overlapping workers never send the
  * same message at the same time. Rows stuck in PROCESSING are reclaimed once
  * their lock goes stale.
+ *
+ * Selection is fair across tenants: candidates are ranked per `businessId`
+ * (`rn` = round number within that tenant), then ordered by `rn` first. A
+ * tenant with a large backlog can therefore contribute at most one row per
+ * round before another tenant gets a turn, so a 1,000-email campaign cannot
+ * starve a single confirmation from another salon. The final query locks only
+ * the picked rows so `SKIP LOCKED` safety is preserved under concurrent workers.
  */
 async function claimEmails(
   limit: number,
   now: Date,
-  bookingId?: string,
+  options: { bookingId?: string; businessId?: string } = {},
 ): Promise<ClaimedEmail[]> {
   const staleBefore = new Date(now.getTime() - LOCK_TIMEOUT_MS);
-  const bookingFilter = bookingId
-    ? Prisma.sql`AND "bookingId" = ${bookingId}`
+  const bookingFilter = options.bookingId
+    ? Prisma.sql`AND "bookingId" = ${options.bookingId}`
+    : Prisma.empty;
+  const businessFilter = options.businessId
+    ? Prisma.sql`AND "businessId" = ${options.businessId}`
     : Prisma.empty;
 
   return prisma.$transaction(async (tx) => {
     const due = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-      SELECT "id" FROM "EmailOutbox"
-      WHERE (
-        "status" = 'PENDING'
-        OR ("status" = 'PROCESSING' AND "lockedAt" < ${staleBefore})
+      WITH ranked AS (
+        SELECT "id", "nextAttemptAt",
+          ROW_NUMBER() OVER (
+            PARTITION BY "businessId"
+            ORDER BY "nextAttemptAt" ASC, "id" ASC
+          ) AS rn
+        FROM "EmailOutbox"
+        WHERE (
+          "status" = 'PENDING'
+          OR ("status" = 'PROCESSING' AND "lockedAt" < ${staleBefore})
+        )
+        AND "nextAttemptAt" <= ${now}
+        ${bookingFilter}
+        ${businessFilter}
+      ),
+      picked AS (
+        SELECT "id" FROM ranked
+        ORDER BY rn ASC, "nextAttemptAt" ASC, "id" ASC
+        LIMIT ${limit}
       )
-      AND "nextAttemptAt" <= ${now}
-      ${bookingFilter}
-      ORDER BY "nextAttemptAt" ASC
-      LIMIT ${limit}
+      SELECT "id" FROM "EmailOutbox"
+      WHERE "id" IN (SELECT "id" FROM picked)
       FOR UPDATE SKIP LOCKED
     `);
 
@@ -104,6 +136,7 @@ async function claimEmails(
       where: { id: { in: ids } },
       select: {
         id: true,
+        businessId: true,
         kind: true,
         bookingId: true,
         to: true,
@@ -130,13 +163,17 @@ export async function processEmailOutbox(
     now?: Date;
     limit?: number;
     bookingId?: string;
+    businessId?: string;
     deliver?: (email: ComposedEmail) => Promise<void>;
   } = {},
 ): Promise<EmailOutboxResult> {
   const now = options.now ?? new Date();
   const limit = Math.min(Math.max(options.limit ?? 10, 1), MAX_BATCH);
   const deliver = options.deliver ?? deliverComposedEmail;
-  const claimed = await claimEmails(limit, now, options.bookingId);
+  const claimed = await claimEmails(limit, now, {
+    bookingId: options.bookingId,
+    businessId: options.businessId,
+  });
   const result: EmailOutboxResult = { sent: 0, retried: 0, failed: 0 };
 
   for (const email of claimed) {
@@ -187,6 +224,7 @@ export async function processEmailOutbox(
         error,
         detail: [
           `outbox ${email.id}`,
+          `business ${email.businessId}`,
           email.bookingId ? `booking ${email.bookingId}` : null,
           `attempt ${attempts}/${MAX_EMAIL_ATTEMPTS}`,
         ]
@@ -223,6 +261,7 @@ export async function drainEmailOutbox(
   options: {
     limit?: number;
     bookingId?: string;
+    businessId?: string;
   } = {},
 ): Promise<EmailOutboxResult | null> {
   try {

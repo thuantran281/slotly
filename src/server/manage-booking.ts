@@ -40,7 +40,7 @@ export interface PublicBookingView {
     priceCents: number;
   };
   stylist: { id: string; name: string; color: string };
-  business: { slug: string; timezone: string; name: string };
+  business: { id: string; slug: string; timezone: string; name: string };
 }
 
 function toView(booking: BookingDetail, now = new Date()): PublicBookingView {
@@ -77,6 +77,7 @@ function toView(booking: BookingDetail, now = new Date()): PublicBookingView {
       color: booking.stylist.color,
     },
     business: {
+      id: booking.businessId,
       slug: booking.business.slug,
       timezone: booking.business.timezone,
       name: booking.business.name,
@@ -127,7 +128,7 @@ export async function cancelBookingByToken(
       select: bookingDetailSelect,
     });
 
-    await enqueueEmails(tx, cancellationEmails(booking));
+    await enqueueEmails(tx, booking.businessId, cancellationEmails(booking));
 
     return booking;
   });
@@ -165,6 +166,7 @@ export async function rescheduleBookingByToken(
 
   const slotResult = await findRescheduleSlot({
     bookingId: existing.id,
+    businessId: existing.businessId,
     stylistId: existing.stylistId,
     service: existing.service,
     timezone: existing.business.timezone,
@@ -192,7 +194,11 @@ export async function rescheduleBookingByToken(
         select: bookingDetailSelect,
       });
 
-      await enqueueEmails(tx, rescheduleEmails(booking, existing.startsAt));
+      await enqueueEmails(
+        tx,
+        booking.businessId,
+        rescheduleEmails(booking, existing.startsAt),
+      );
 
       return booking;
     });

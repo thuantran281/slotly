@@ -3,6 +3,7 @@ import { requireSession } from '@/lib/auth';
 import { listStaffBookings } from '@/server/staff-bookings';
 import { drainEmailOutbox } from '@/server/email-outbox';
 import { apiErrorResponse } from '@/server/api-error';
+import { noStoreHeaders } from '@/server/api-response';
 
 const ALLOWED_STATUSES = [
   'PENDING',
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
     // Opening the dashboard also retries anything the outbox still owes, after
     // the response is sent, so a transient Resend outage heals without waiting
     // for the daily cron and without adding latency to the booking list.
-    after(() => drainEmailOutbox({ limit: 5 }));
+    after(() => drainEmailOutbox({ limit: 5, businessId: session.businessId }));
     const { searchParams } = new URL(request.url);
     const bookings = await listStaffBookings(session, {
       from: parseDate(searchParams.get('from')),
@@ -40,7 +41,10 @@ export async function GET(request: Request) {
       stylistId: searchParams.get('stylistId') || undefined,
       status: parseStatus(searchParams.get('status')),
     });
-    return NextResponse.json({ bookings });
+    return NextResponse.json(
+      { bookings },
+      { headers: noStoreHeaders({ private: true }) },
+    );
   } catch (error) {
     return apiErrorResponse(error, {
       source: 'staff-bookings:list',

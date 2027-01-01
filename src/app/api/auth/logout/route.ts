@@ -1,8 +1,29 @@
 import { NextResponse } from 'next/server';
-import { SESSION_COOKIE } from '@/lib/auth';
+import { getSession, SESSION_COOKIE } from '@/lib/auth';
+import { prisma } from '@/lib/db';
+import { noStoreHeaders } from '@/server/api-response';
 
+/**
+ * Clears the cookie and bumps the session version when a valid session is
+ * present, so a copied token cannot keep working after logout.
+ */
 export async function POST() {
-  const res = NextResponse.json({ ok: true });
+  try {
+    const session = await getSession();
+    if (session) {
+      await prisma.user.update({
+        where: { id: session.id },
+        data: { sessionVersion: { increment: 1 } },
+      });
+    }
+  } catch {
+    // Logout must still clear the cookie if the database is unavailable.
+  }
+
+  const res = NextResponse.json(
+    { ok: true },
+    { headers: noStoreHeaders({ private: true }) },
+  );
   res.cookies.set(SESSION_COOKIE, '', {
     httpOnly: true,
     sameSite: 'lax',

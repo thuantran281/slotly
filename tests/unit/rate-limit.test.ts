@@ -111,24 +111,47 @@ describe('consume', () => {
 });
 
 describe('clientIp', () => {
-  it('prefers the edge-provided x-real-ip', () => {
+  it('ignores forwarding headers when no trusted proxy is configured', () => {
     const request = new Request('http://localhost/api', {
       headers: {
         'x-real-ip': '198.51.100.7',
         'x-forwarded-for': '203.0.113.9, 70.41.3.18',
       },
     });
-    expect(clientIp(request)).toBe('198.51.100.7');
+    expect(clientIp(request, { trustedProxyHops: 0 })).toBe('unknown');
   });
 
-  it('falls back to the first forwarded address', () => {
+  it('trusts the rightmost forwarded address added by one proxy', () => {
     const request = new Request('http://localhost/api', {
-      headers: { 'x-forwarded-for': '203.0.113.9, 70.41.3.18' },
+      headers: {
+        // A client can prepend anything; the proxy appends the real address.
+        'x-forwarded-for': '198.51.100.7, 203.0.113.9',
+      },
     });
-    expect(clientIp(request)).toBe('203.0.113.9');
+    expect(clientIp(request, { trustedProxyHops: 1 })).toBe('203.0.113.9');
   });
 
-  it('uses a shared bucket when no address is available', () => {
+  it('ignores spoofed x-real-ip and uses the hop-counted forwarded entry', () => {
+    const request = new Request('http://localhost/api', {
+      headers: {
+        'x-real-ip': '198.51.100.7',
+        'x-forwarded-for': '203.0.113.9, 70.41.3.18, 192.0.2.5',
+      },
+    });
+    expect(clientIp(request, { trustedProxyHops: 2 })).toBe('70.41.3.18');
+  });
+
+  it('uses a shared bucket when no trusted address is available', () => {
+    expect(
+      clientIp(new Request('http://localhost/api'), { trustedProxyHops: 1 }),
+    ).toBe('unknown');
     expect(clientIp(new Request('http://localhost/api'))).toBe('unknown');
+  });
+
+  it('rejects an oversized forwarded value', () => {
+    const request = new Request('http://localhost/api', {
+      headers: { 'x-forwarded-for': 'x'.repeat(65) },
+    });
+    expect(clientIp(request, { trustedProxyHops: 1 })).toBe('unknown');
   });
 });

@@ -28,6 +28,20 @@ const base: StaffBookingNotificationInput = {
 };
 
 describe('buildStaffNotification', () => {
+  it('strips control characters from subject components', () => {
+    const { subject } = buildStaffNotification(
+      {
+        ...base,
+        customerName: 'Demo\r\nBcc: evil@example.com',
+        serviceName: 'Haircut\t\x00',
+      },
+      'https://slotly.test/dashboard',
+    );
+
+    expect(subject).toBe('New booking: Demo Bcc: evil@example.com - Haircut');
+    expect(subject).not.toMatch(/[\r\n\t\x00]/);
+  });
+
   it('includes the booking, customer, notes, and dashboard link', () => {
     const { subject, text } = buildStaffNotification(
       base,

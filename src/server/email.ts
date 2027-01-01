@@ -77,6 +77,18 @@ function senderAddress(value: string): string {
   return (bracketed?.[1] ?? value).trim();
 }
 
+/**
+ * Email subjects must stay on one line. User-controlled names (customer,
+ * service, business) are stripped of CR/LF and other control characters so a
+ * booking note or display name cannot inject extra header-like lines.
+ */
+export function sanitizeSubjectPart(value: string): string {
+  return value
+    .replace(/[\u0000-\u001F\u007F]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function emailConfig(): { apiKey: string; from: string } | null {
   const apiKey = process.env.RESEND_API_KEY;
   const configuredFrom = process.env.BOOKING_FROM_EMAIL;
@@ -144,7 +156,7 @@ export function composeBookingConfirmation(
     kind: 'booking confirmation',
     bookingId: input.bookingId,
     to: [input.to],
-    subject: `Your booking at ${input.businessName}`,
+    subject: `Your booking at ${sanitizeSubjectPart(input.businessName)}`,
     text: [
       `Hi ${input.customerName},`,
       '',
@@ -168,7 +180,7 @@ export function buildBookingCancellation(
   rebookUrl: string,
 ): { subject: string; text: string } {
   return {
-    subject: `Your booking at ${input.businessName} was cancelled`,
+    subject: `Your booking at ${sanitizeSubjectPart(input.businessName)} was cancelled`,
     text: [
       `Hi ${input.customerName},`,
       '',
@@ -205,7 +217,7 @@ export function buildBookingReschedule(
   manageUrl: string,
 ): { subject: string; text: string } {
   return {
-    subject: `Your booking at ${input.businessName} has moved`,
+    subject: `Your booking at ${sanitizeSubjectPart(input.businessName)} has moved`,
     text: [
       `Hi ${input.customerName},`,
       '',
@@ -284,7 +296,7 @@ export function buildStaffNotification(
   ];
 
   return {
-    subject: `New booking: ${input.customerName} - ${input.serviceName}`,
+    subject: `New booking: ${sanitizeSubjectPart(input.customerName)} - ${sanitizeSubjectPart(input.serviceName)}`,
     text: lines.join('\n'),
   };
 }
@@ -310,7 +322,7 @@ export function buildStaffCancellation(
   dashboardUrl: string,
 ): { subject: string; text: string } {
   return {
-    subject: `Booking cancelled: ${input.customerName} - ${input.serviceName}`,
+    subject: `Booking cancelled: ${sanitizeSubjectPart(input.customerName)} - ${sanitizeSubjectPart(input.serviceName)}`,
     text: [
       `A booking at ${input.businessName} was cancelled.`,
       '',
@@ -331,7 +343,7 @@ export function buildStaffReschedule(
   dashboardUrl: string,
 ): { subject: string; text: string } {
   return {
-    subject: `Booking moved: ${input.customerName} - ${input.serviceName}`,
+    subject: `Booking moved: ${sanitizeSubjectPart(input.customerName)} - ${sanitizeSubjectPart(input.serviceName)}`,
     text: [
       `A booking at ${input.businessName} was rescheduled.`,
       '',

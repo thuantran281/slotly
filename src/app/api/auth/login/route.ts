@@ -1,8 +1,13 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authenticateStaff } from '@/server/auth';
-import { createSessionToken, SESSION_COOKIE } from '@/lib/auth';
+import {
+  createSessionToken,
+  SESSION_COOKIE,
+  SESSION_MAX_AGE_SECONDS,
+} from '@/lib/auth';
 import { clientIp } from '@/lib/rate-limit';
+import { noStoreHeaders } from '@/server/api-response';
 import {
   clearRateLimit,
   enforceRateLimit,
@@ -33,11 +38,17 @@ export async function POST(request: Request) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Invalid JSON body' },
+      { status: 400, headers: noStoreHeaders({ private: true }) },
+    );
   }
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: 'Invalid credentials' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Invalid credentials' },
+      { status: 400, headers: noStoreHeaders({ private: true }) },
+    );
   }
 
   const email = parsed.data.email.trim().toLowerCase();
@@ -55,7 +66,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json(
       { error: 'Invalid email or password' },
-      { status: 401 },
+      { status: 401, headers: noStoreHeaders({ private: true }) },
     );
   }
 
@@ -63,15 +74,16 @@ export async function POST(request: Request) {
   await clearRateLimit(`login:email:${email}`, WINDOW_MS);
 
   const token = await createSessionToken(user);
-  const res = NextResponse.json({
-    user: { id: user.id, name: user.name, role: user.role },
-  });
+  const res = NextResponse.json(
+    { user: { id: user.id, name: user.name, role: user.role } },
+    { headers: noStoreHeaders({ private: true }) },
+  );
   res.cookies.set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
     path: '/',
-    maxAge: 60 * 60 * 24 * 7,
+    maxAge: SESSION_MAX_AGE_SECONDS,
   });
   return res;
 }

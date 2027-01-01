@@ -2,6 +2,7 @@ import { prisma } from '@/lib/db';
 import { getAvailableSlots, mergeSlots } from '@/lib/slots';
 import { businessZone } from '@/lib/timezone';
 import { ACTIVE_STATUSES, ANY_STYLIST_ID } from '@/lib/booking-rules';
+import { findTenantBySlug } from '@/server/tenant';
 
 export interface AvailabilityInput {
   slug: string;
@@ -21,10 +22,7 @@ export interface AvailabilityInput {
  * a requested stylist doesn't exist.
  */
 export async function getAvailability(input: AvailabilityInput) {
-  const business = await prisma.business.findUnique({
-    where: { slug: input.slug },
-    select: { id: true, timezone: true },
-  });
+  const business = await findTenantBySlug(input.slug);
   if (!business) return null;
 
   const service = await prisma.service.findFirst({
@@ -43,11 +41,16 @@ export async function getAvailability(input: AvailabilityInput) {
       select: { weekday: true, startTime: true, endTime: true },
     },
     timeOff: {
-      where: { startsAt: { lt: input.to }, endsAt: { gt: input.from } },
+      where: {
+        stylist: { businessId: business.id },
+        startsAt: { lt: input.to },
+        endsAt: { gt: input.from },
+      },
       select: { startsAt: true, endsAt: true },
     },
     bookings: {
       where: {
+        businessId: business.id,
         status: { in: [...ACTIVE_STATUSES] },
         startsAt: { lt: input.to },
         blockedUntil: { gt: input.from },

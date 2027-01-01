@@ -10,8 +10,8 @@ This is a deliberate, small suite. No snapshot tests, no visual regression, no m
 
 | Type | Need | Tool | Scope | Target count |
 |---|---|---|---|---|
-| **Unit** | **Must** | Vitest | Pure rules in `src/lib/` | 121 tests |
-| **Integration** | **Must** | Vitest + test Postgres | Server functions, DB constraint, permissions | 23 tests |
+| **Unit** | **Must** | Vitest | Pure rules in `src/lib/` | 162 tests |
+| **Integration** | **Must** | Vitest + test Postgres | Server functions, DB constraint, permissions, tenant isolation | 38 tests |
 | **End-to-end** | **Must (limited)** | Playwright | 2–4 critical user journeys | 4 tests |
 | **Smoke** | **Nice, trivial** | script / Playwright | Deployed URL responds | 2 checks |
 | **Performance** | **Manual only** | stopwatch / browser devtools | One latency measurement | 1 number in README |
@@ -51,11 +51,11 @@ Fast, no database, no network. These test the business rules from `REQUIREMENTS.
 
 ### `rate-limit.test.ts`
 
-Window alignment, allow-then-block at the limit, reset on window rollover, `Retry-After` math, per-key isolation, clearing after a good login, and client IP extraction (`x-real-ip` before `x-forwarded-for`).
+Window alignment, allow-then-block at the limit, reset on window rollover, `Retry-After` math, per-key isolation, clearing after a good login, and and client IP extraction: `x-real-ip` is ignored and the entry counted from the right in `x-forwarded-for` is trusted according to `TRUSTED_PROXY_HOPS`.
 
 ### `seed-guard.test.ts`
 
-Local targets are allowed, remote targets require `SEED_ALLOW_DESTRUCTIVE=1`, `NODE_ENV=production` is always refused, and the printed target never contains credentials.
+Local targets are allowed, remote targets require `SEED_ALLOW_DESTRUCTIVE=1`, `NODE_ENV=production` and deployed (`VERCEL`) environments are always refused, the printed target never contains credentials, and non-local seeding requires an explicit `SEED_STAFF_PASSWORD`.
 
 ### `security-headers.test.ts`
 
@@ -71,7 +71,7 @@ Both the legacy `csp-report` body and the modern Reporting API batch are parsed,
 
 ### `health.test.ts`
 
-The probe returns elapsed milliseconds only after the query settles, and a failed query propagates so the route can answer 503.
+The probe returns elapsed milliseconds only after the query settles, and a failed query propagates so the route can answer 503; `health-route.test.ts` asserts the public route returns only minimal `{ok}` / 503 payloads with `no-store`.
 
 ### `ics.test.ts`
 
@@ -80,6 +80,8 @@ The calendar file starts and ends with `VCALENDAR`, writes UTC `DTSTART`/`DTEND`
 ### `email-outbox.test.ts`
 
 Retry backoff widens (1m, 5m, 15m, 1h, 6h), caps at the final gap, never returns a negative delay, and rendered emails with no recipients are dropped before they reach the database.
+
+Other unit suites cover auth/session/token/redirect helpers (`auth`, `server-auth`, `session-routes`, `login-route`, `redirect`, `api-response`), tenant-namespaced rate-limit keys (`rate-limit-keys`), schema bounds and tenant-id stripping (`schemas`), demo-credential/seed policies (`seed-credentials`, `login-page`), cron/health routes (`cron-route`, `health-route`), and email subject sanitization (`email`).
 
 ### Determinism
 
@@ -100,9 +102,10 @@ Use a **separate test database** (`TEST_DATABASE_URL`) — a local Postgres or a
 7. Creating a booking persists it and returns a manage token
 8. "Any stylist" aggregates slots and assigns a free stylist (FR-11, BR-12)
 9. **Two concurrent creates for the same slot → one success, one `409`** (BR-03, the most important test in the project)
-10. A failed outbox delivery stays `PENDING` with backoff, is not retried early, then becomes `SENT`; exhausted attempts become `FAILED`; a drain can target one booking
+10. A failed outbox delivery stays `PENDING` with backoff, is not retried early, then becomes `SENT`; exhausted attempts become `FAILED`; a drain can target one booking; claiming is fair across tenants
 11. The calendar route returns a `text/calendar` attachment, marks a cancelled booking as `CANCELLED`, and returns `404` for an unknown token (FR-17)
 12. Staff overrides: owner/stylist permissions, cancel/reschedule inside the 24h cutoff with audit fields and customer + staff outbox rows, conflict rejection, the started-booking guard, the unchanged customer cutoff, staff availability excluding the booking being moved, and a customer reschedule clearing the prior staff actor
+13. Tenant isolation matrix: two businesses with the same customer email keep separate records/bookings; owners/stylists cannot read or mutate another tenant's catalog, staff, availability, time off, or bookings (404/403); token links cannot cross bookings; public `[slug]` routes expose only that tenant; booking rejects cross-tenant ids; outbox rows carry tenant attribution; public read/booking limits are per tenant; expired rate-limit buckets prune; fair outbox claiming and scoped drains work.
 
 ---
 
@@ -128,7 +131,7 @@ Use the seeded demo account and fixed seed data. Don't test every button.
 A tiny script against the live URL with `BASE_URL` set:
 
 - `GET /` → 200
-- `GET /api/health` → `{"ok":true,"database":"up","latencyMs":…}` (503 with `"database":"down"` when the database is unreachable)
+- `GET /api/health` ? `{"ok":true}` (503 with `{"ok":false}` when the database is unreachable)
 - `GET /api/public/fade-and-co/services` → 200 and at least one service
 - `GET /book/fade-and-co` → 200
 
@@ -178,8 +181,8 @@ CI runs the format check, typecheck, unit and integration tests, and the product
 
 ## 9. Definition of done
 
-- [x] Unit tests pass, covering every Must business rule (121 passing, including DST, business-zone day ranges, rate limiting, the seed guard, security headers, error-report scrubbing, the health probe, calendar folding, outbox backoff, and staff override guards)
-- [x] 23 integration tests pass, including the concurrent-booking, outbox retry, calendar route, and staff override tests
+- [x] Unit tests pass, covering every Must business rule (162 passing, including DST, business-zone day ranges, rate limiting/proxy trust, tenant-scoped keys, auth/session hardening, redirects, tenant-body stripping, seed guard/credentials, security headers, error-report scrubbing, health route/probe, calendar folding, outbox backoff, email subject sanitization, and staff override guards)
+- [x] 38 integration tests pass, including concurrent booking, outbox retry/fairness, calendar route, staff overrides, and the tenant-isolation matrix
 - [x] 4 Playwright journeys pass (auth guard, owner sign-in/out, booking + cancel, reschedule)
 - [x] Smoke check passes on the live URL
 - [x] One measured availability latency recorded in the README (29ms median locally, "Any stylist", 3 stylists)

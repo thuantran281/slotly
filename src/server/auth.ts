@@ -3,6 +3,13 @@ import { prisma } from '@/lib/db';
 
 import type { SessionUser } from '@/lib/auth';
 
+/**
+ * A valid bcrypt hash used to spend the same compare work for unknown emails,
+ * so login timing does not reveal whether an account exists.
+ */
+const DUMMY_PASSWORD_HASH =
+  '$2b$10$.1N5Age5VkWfW6wG0OPV6uwJLQOjURPQhOtdhKSzPJcUzAj46NEDS';
+
 export async function authenticateStaff(
   email: string,
   password: string,
@@ -16,12 +23,15 @@ export async function authenticateStaff(
       role: true,
       businessId: true,
       stylistId: true,
+      sessionVersion: true,
       passwordHash: true,
     },
   });
-  if (!user) return null;
-  const ok = await bcrypt.compare(password, user.passwordHash);
-  if (!ok) return null;
+  const ok = await bcrypt.compare(
+    password,
+    user?.passwordHash ?? DUMMY_PASSWORD_HASH,
+  );
+  if (!user || !ok) return null;
   return {
     id: user.id,
     email: user.email,
@@ -29,5 +39,6 @@ export async function authenticateStaff(
     role: user.role,
     businessId: user.businessId,
     stylistId: user.stylistId ?? null,
+    sessionVersion: user.sessionVersion,
   };
 }

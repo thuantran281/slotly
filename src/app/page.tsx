@@ -5,20 +5,21 @@ export default function Home() {
     <main className="flex min-h-screen items-center justify-center bg-zinc-50 px-6">
       <div className="max-w-xl text-center">
         <p className="text-sm font-semibold uppercase tracking-widest text-rose-600">
-          Fade &amp; Co.
+          Slotly
         </p>
         <h1 className="mt-4 text-5xl font-bold tracking-tight text-zinc-900">
-          Slotly
+          Online booking for salons
         </h1>
         <p className="mt-4 text-lg text-zinc-600">
-          Book a haircut, color, or trim with one of our stylists.
+          Use the booking link from your salon to schedule an appointment, or
+          sign in to manage a salon dashboard.
         </p>
-        <div className="mt-8">
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
           <Link
-            href="/book/fade-and-co"
+            href="/login"
             className="inline-flex rounded-lg bg-rose-600 px-6 py-3 text-sm font-semibold text-white hover:bg-rose-700"
           >
-            Book an appointment
+            Staff sign in
           </Link>
         </div>
       </div>

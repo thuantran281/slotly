@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/db';
-import { requireOwner } from '@/lib/auth';
+import { assertOwner, requireOwner, type SessionUser } from '@/lib/auth';
 import { serviceInputSchema, servicePatchSchema } from '@/lib/schemas';
+import { tenantId } from '@/server/tenant';
 
 export class OwnerCrudError extends Error {
   status: number;
@@ -10,31 +11,55 @@ export class OwnerCrudError extends Error {
   }
 }
 
-export async function listServices() {
-  const session = await requireOwner();
+export async function listServicesForSession(session: SessionUser) {
+  assertOwner(session);
   return prisma.service.findMany({
-    where: { businessId: session.businessId },
+    where: { businessId: tenantId(session) },
     orderBy: { name: 'asc' },
   });
 }
 
-export async function createService(input: unknown) {
-  const session = await requireOwner();
+export async function listServices() {
+  return listServicesForSession(await requireOwner());
+}
+
+export async function createServiceForSession(
+  session: SessionUser,
+  input: unknown,
+) {
+  assertOwner(session);
   const parsed = serviceInputSchema.safeParse(input);
   if (!parsed.success) throw new OwnerCrudError(400, 'Invalid service');
   return prisma.service.create({
-    data: { businessId: session.businessId, ...parsed.data },
+    data: { businessId: tenantId(session), ...parsed.data },
+  });
+}
+
+export async function createService(input: unknown) {
+  return createServiceForSession(await requireOwner(), input);
+}
+
+export async function updateServiceForSession(
+  session: SessionUser,
+  id: string,
+  input: unknown,
+) {
+  assertOwner(session);
+  const businessId = tenantId(session);
+  const parsed = servicePatchSchema.safeParse(input);
+  if (!parsed.success) throw new OwnerCrudError(400, 'Invalid service update');
+  return prisma.$transaction(async (tx) => {
+    const result = await tx.service.updateMany({
+      where: { id, businessId },
+      data: parsed.data,
+    });
+    if (result.count === 0) {
+      throw new OwnerCrudError(404, 'Service not found');
+    }
+    return tx.service.findUniqueOrThrow({ where: { id } });
   });
 }
 
 export async function updateService(id: string, input: unknown) {
-  const session = await requireOwner();
-  const parsed = servicePatchSchema.safeParse(input);
-  if (!parsed.success) throw new OwnerCrudError(400, 'Invalid service update');
-  const existing = await prisma.service.findFirst({
-    where: { id, businessId: session.businessId },
-    select: { id: true },
-  });
-  if (!existing) throw new OwnerCrudError(404, 'Service not found');
-  return prisma.service.update({ where: { id }, data: parsed.data });
+  return updateServiceForSession(await requireOwner(), id, input);
 }
