@@ -1,6 +1,8 @@
+import { after } from 'next/server';
 import { createBookingSchema } from '@/lib/schemas';
 import { clientIp } from '@/lib/rate-limit';
 import { createPublicBooking } from '@/server/bookings';
+import { drainEmailOutbox } from '@/server/email-outbox';
 import { apiErrorResponse } from '@/server/api-error';
 import {
   enforceRateLimit,
@@ -53,6 +55,9 @@ export async function POST(
 
   try {
     const result = await createPublicBooking(slug, parsed.data);
+    // Best-effort immediate delivery after the response is sent; the outbox
+    // row and cron/dashboard retries remain the durable path.
+    after(() => drainEmailOutbox({ bookingId: result.booking.id }));
     return Response.json(result, { status: 201 });
   } catch (error) {
     return apiErrorResponse(error, {

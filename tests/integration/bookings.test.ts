@@ -169,6 +169,16 @@ describeIntegration('public booking creation (integration)', () => {
     expect(stored).not.toBeNull();
     expect(stored?.customer.email).toBe('test.customer@example.com');
     expect(stored?.notes).toBe('integration test');
+
+    // The service only writes the outbox row; the route handler kicks delivery
+    // after the response, so the booking transaction never waits on Resend.
+    const queued = await prisma.emailOutbox.findMany({
+      where: { bookingId: result.booking.id },
+      select: { kind: true, status: true },
+    });
+    expect(queued).toEqual([
+      { kind: 'booking confirmation', status: 'PENDING' },
+    ]);
   });
 
   it("aggregates slots and assigns a free stylist when 'any' is requested", async () => {

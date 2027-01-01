@@ -1,4 +1,6 @@
+import { after } from 'next/server';
 import { cancelBookingByToken } from '@/server/manage-booking';
+import { drainEmailOutbox } from '@/server/email-outbox';
 import { apiErrorResponse } from '@/server/api-error';
 
 export async function POST(
@@ -8,6 +10,7 @@ export async function POST(
   const { token } = await params;
   try {
     const result = await cancelBookingByToken(token);
+    after(() => drainEmailOutbox({ bookingId: result.booking.id }));
     return Response.json(result);
   } catch (error) {
     return apiErrorResponse(error, {
