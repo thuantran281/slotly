@@ -39,6 +39,10 @@ export const createBookingSchema = z.object({
 
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;
 
+export const rescheduleBookingSchema = z.object({
+  startsAt: isoDate,
+});
+
 const timeHHMM = z
   .string()
   .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Use HH:MM 24h format');

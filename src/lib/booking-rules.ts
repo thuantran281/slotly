@@ -37,6 +37,21 @@ export function canTransition(from: string, to: string): boolean {
   return ALLOWED_TRANSITIONS[from]?.includes(to) ?? false;
 }
 
+/**
+ * Staff can cancel or move an active upcoming booking without the customer's
+ * 24-hour cutoff, but not once the appointment has started.
+ */
+export function canStaffModifyBooking(input: {
+  status: string;
+  startsAt: Date;
+  now: Date;
+}): boolean {
+  return (
+    (input.status === 'PENDING' || input.status === 'CONFIRMED') &&
+    input.startsAt.getTime() > input.now.getTime()
+  );
+}
+
 /** Staff may check in or complete shortly before the start, but cannot no-show early. */
 export const EARLY_STATUS_GRACE_MIN = 15;
 
