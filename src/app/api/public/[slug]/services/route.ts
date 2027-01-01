@@ -1,35 +1,46 @@
 import { prisma } from '@/lib/db';
+import { findTenantBySlug } from '@/server/tenant';
+import {
+  enforcePublicReadLimit,
+  rateLimitedResponse,
+} from '@/server/rate-limit';
+import { noStoreHeaders } from '@/server/api-response';
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ slug: string }> },
 ) {
   const { slug } = await params;
 
-  const business = await prisma.business.findUnique({
-    where: { slug },
-    select: {
-      timezone: true,
-      services: {
-        where: { isActive: true },
-        select: {
-          id: true,
-          name: true,
-          durationMin: true,
-          bufferAfterMin: true,
-          priceCents: true,
-        },
-        orderBy: { name: 'asc' },
-      },
-    },
-  });
-
-  if (!business) {
-    return Response.json({ error: 'Business not found' }, { status: 404 });
+  const tenant = await findTenantBySlug(slug);
+  if (!tenant) {
+    return Response.json(
+      { error: 'Business not found' },
+      { status: 404, headers: noStoreHeaders() },
+    );
   }
 
-  return Response.json({
-    services: business.services,
-    timezone: business.timezone,
+  const limited = await enforcePublicReadLimit(tenant.id, request);
+  if (!limited.allowed) return rateLimitedResponse(limited);
+
+  const services = await prisma.service.findMany({
+    where: { businessId: tenant.id, isActive: true },
+    select: {
+      id: true,
+      name: true,
+      durationMin: true,
+      bufferAfterMin: true,
+      priceCents: true,
+    },
+    orderBy: { name: 'asc' },
   });
+
+  return Response.json(
+    {
+      business: { name: tenant.name, slug: tenant.slug },
+      services,
+      timezone: tenant.timezone,
+    },
+    { headers: noStoreHeaders() },
+  );
 }

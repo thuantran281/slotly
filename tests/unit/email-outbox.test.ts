@@ -31,13 +31,14 @@ describe('retryDelayMs', () => {
 
 describe('outboxRows', () => {
   it('keeps rendered emails and drops ones with no recipients', () => {
-    const rows = outboxRows([
+    const rows = outboxRows('business-1', [
       email,
       { ...email, kind: 'staff notification', to: [] },
     ]);
 
     expect(rows).toEqual([
       {
+        businessId: 'business-1',
         kind: 'booking confirmation',
         bookingId: 'booking-1',
         to: ['customer@example.com'],

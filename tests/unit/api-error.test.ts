@@ -41,6 +41,8 @@ describe('apiErrorResponse', () => {
     expect(await response.json()).toEqual({
       error: 'Slot no longer available',
     });
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('x-robots-tag')).toBe('noindex');
   });
 
   it('returns a 500 with a generic body for unexpected errors', async () => {
@@ -55,6 +57,7 @@ describe('apiErrorResponse', () => {
 
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ error: 'Internal server error' });
+    expect(response.headers.get('cache-control')).toBe('no-store');
     expect(consoleSpy).toHaveBeenCalled();
   });
 });

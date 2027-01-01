@@ -8,7 +8,8 @@
  * - local databases (localhost / loopback) are allowed;
  * - remote databases require `SEED_ALLOW_DESTRUCTIVE=1`, which forces the
  *   operator to acknowledge the exact host they are about to wipe;
- * - `NODE_ENV=production` is always refused.
+ * - `NODE_ENV=production` and deployed environments (`VERCEL`) are always
+ *   refused.
  */
 
 const LOCAL_HOSTS = new Set([
@@ -35,7 +36,7 @@ export function describeDatabaseTarget(databaseUrl: string): string {
   }
 }
 
-function isLocalTarget(databaseUrl: string): boolean {
+export function isLocalDatabaseUrl(databaseUrl: string): boolean {
   try {
     return LOCAL_HOSTS.has(new URL(databaseUrl).hostname.toLowerCase());
   } catch {
@@ -52,6 +53,7 @@ export function checkSeedTarget(input: {
   databaseUrl: string | undefined;
   nodeEnv?: string;
   allowDestructive?: string;
+  deployed?: boolean;
 }): SeedGuardDecision {
   if (!input.databaseUrl) {
     return {
@@ -71,7 +73,15 @@ export function checkSeedTarget(input: {
     };
   }
 
-  if (isLocalTarget(input.databaseUrl)) {
+  if (input.deployed) {
+    return {
+      allowed: false,
+      target,
+      message: `Refusing to seed in a deployed environment (target: ${target}).`,
+    };
+  }
+
+  if (isLocalDatabaseUrl(input.databaseUrl)) {
     return {
       allowed: true,
       target,

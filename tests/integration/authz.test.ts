@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+﻿import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaClient, Role } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { DateTime } from 'luxon';
@@ -14,6 +14,7 @@ function makePrisma() {
 }
 
 async function resetDb(prisma: PrismaClient) {
+  await prisma.rateLimitBucket.deleteMany();
   await prisma.emailOutbox.deleteMany();
   await prisma.booking.deleteMany();
   await prisma.timeOff.deleteMany();
@@ -34,10 +35,12 @@ describeIntegration('staff authz and owner CRUD (integration)', () => {
   let authenticateStaff: typeof import('../../src/server/auth').authenticateStaff;
   let createSessionToken: typeof import('../../src/lib/auth').createSessionToken;
   let readSessionToken: typeof import('../../src/lib/auth').readSessionToken;
+  let verifySessionUser: typeof import('../../src/lib/auth').verifySessionUser;
   let listStaffBookings: typeof import('../../src/server/staff-bookings').listStaffBookings;
   let updateStaffBookingStatus: typeof import('../../src/server/staff-bookings').updateStaffBookingStatus;
   let createService: typeof import('../../src/server/services').createService;
   let listServices: typeof import('../../src/server/services').listServices;
+  let loginPOST: typeof import('../../src/app/api/auth/login/route').POST;
 
   let business: { id: string };
   let owner: any;
@@ -53,12 +56,13 @@ describeIntegration('staff authz and owner CRUD (integration)', () => {
     process.env.DATABASE_URL = TEST_DATABASE_URL;
     process.env.SESSION_SECRET = 'test-secret-test-secret-test-secret-123';
     ({ authenticateStaff } = await import('../../src/server/auth'));
-    ({ createSessionToken, readSessionToken } =
+    ({ createSessionToken, readSessionToken, verifySessionUser } =
       await import('../../src/lib/auth'));
     ({ listStaffBookings, updateStaffBookingStatus } =
       await import('../../src/server/staff-bookings'));
     ({ createService, listServices } =
       await import('../../src/server/services'));
+    ({ POST: loginPOST } = await import('../../src/app/api/auth/login/route'));
 
     await resetDb(prisma);
     business = await prisma.business.create({
@@ -91,6 +95,7 @@ describeIntegration('staff authz and owner CRUD (integration)', () => {
         role: true,
         businessId: true,
         stylistId: true,
+        sessionVersion: true,
       },
     });
     maya = await prisma.user.create({
@@ -109,6 +114,7 @@ describeIntegration('staff authz and owner CRUD (integration)', () => {
         role: true,
         businessId: true,
         stylistId: true,
+        sessionVersion: true,
       },
     });
     jordan = await prisma.user.create({
@@ -127,6 +133,7 @@ describeIntegration('staff authz and owner CRUD (integration)', () => {
         role: true,
         businessId: true,
         stylistId: true,
+        sessionVersion: true,
       },
     });
 
@@ -147,7 +154,7 @@ describeIntegration('staff authz and owner CRUD (integration)', () => {
       ],
     });
     const customer = await prisma.customer.create({
-      data: { email: 'c@test.com', name: 'Cust' },
+      data: { businessId: business.id, email: 'c@test.com', name: 'Cust' },
       select: { id: true },
     });
     const startsAt = DateTime.fromISO('2026-12-07T10:00:00', {
@@ -210,10 +217,56 @@ describeIntegration('staff authz and owner CRUD (integration)', () => {
       role: 'OWNER',
       businessId: owner.businessId,
       stylistId: null,
+      sessionVersion: 0,
     });
     const session = await readSessionToken(token);
     expect(session?.email).toBe('owner@test.com');
     expect(session?.role).toBe('OWNER');
+  });
+
+  it('revokes existing sessions when the user session version changes', async () => {
+    const session = {
+      id: owner.id,
+      email: owner.email,
+      name: owner.name,
+      role: 'OWNER' as const,
+      businessId: owner.businessId,
+      stylistId: null,
+      sessionVersion: owner.sessionVersion,
+    };
+    await expect(verifySessionUser(session)).resolves.toMatchObject({
+      id: owner.id,
+      businessId: owner.businessId,
+    });
+
+    await prisma.user.update({
+      where: { id: owner.id },
+      data: { sessionVersion: { increment: 1 } },
+    });
+
+    await expect(verifySessionUser(session)).resolves.toBeNull();
+  });
+
+  it('rejects unknown emails and wrong passwords with the same null result', async () => {
+    await expect(
+      authenticateStaff('nobody@test.com', 'password123'),
+    ).resolves.toBeNull();
+    await expect(
+      authenticateStaff('owner@test.com', 'wrong-password'),
+    ).resolves.toBeNull();
+  });
+
+  it('marks login authentication responses as uncacheable and unindexable', async () => {
+    const response = await loginPOST(
+      new Request('http://localhost/api/auth/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{',
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('x-robots-tag')).toBe('noindex');
   });
 
   it('scopes staff booking listing by role', async () => {

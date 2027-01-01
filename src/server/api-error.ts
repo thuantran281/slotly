@@ -36,13 +36,20 @@ export type ApiErrorContext = {
  * a generic 500 so internals never leak through.
  */
 export function apiErrorResponse(error: unknown, context: ApiErrorContext) {
+  const headers = {
+    'Cache-Control': 'no-store',
+    'X-Robots-Tag': 'noindex',
+  };
   if (isApiError(error)) {
     return NextResponse.json(
       { error: error.message },
-      { status: error.status },
+      { status: error.status, headers },
     );
   }
 
   console.error(`${context.method} ${context.path} failed`, error);
-  return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  return NextResponse.json(
+    { error: 'Internal server error' },
+    { status: 500, headers },
+  );
 }

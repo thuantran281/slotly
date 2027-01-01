@@ -20,16 +20,10 @@ function reportFailure(error: unknown): void {
 
 export async function GET() {
   try {
-    const latencyMs = await pingDatabase();
-    return Response.json(
-      { ok: true, database: 'up', latencyMs },
-      { headers: NO_STORE },
-    );
+    await pingDatabase();
+    return Response.json({ ok: true }, { headers: NO_STORE });
   } catch (error) {
     reportFailure(error);
-    return Response.json(
-      { ok: false, database: 'down' },
-      { status: 503, headers: NO_STORE },
-    );
+    return Response.json({ ok: false }, { status: 503, headers: NO_STORE });
   }
 }

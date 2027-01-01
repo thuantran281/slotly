@@ -23,14 +23,16 @@ enum BookingStatus {
 }
 
 model Business {
-  id       String    @id @default(cuid())
-  name     String
-  slug     String    @unique
-  timezone String
-  users    User[]
-  stylists Stylist[]
-  services Service[]
-  bookings Booking[]
+  id          String        @id @default(cuid())
+  name        String
+  slug        String        @unique
+  timezone    String
+  users       User[]
+  stylists    Stylist[]
+  services    Service[]
+  customers   Customer[]
+  bookings    Booking[]
+  emailOutbox EmailOutbox[]
 }
 
 model User {
@@ -41,6 +43,8 @@ model User {
   passwordHash        String
   name                String
   role                Role
+  /// Incremented to revoke existing sessions for this user.
+  sessionVersion      Int       @default(0)
   stylistId           String?   @unique
   stylist             Stylist?  @relation(fields: [stylistId], references: [id])
   cancelledBookings   Booking[] @relation("BookingCancelledBy")
@@ -105,11 +109,15 @@ model TimeOff {
 }
 
 model Customer {
-  id       String    @id @default(cuid())
-  email    String    @unique
-  name     String
-  phone    String?
-  bookings Booking[]
+  id         String    @id @default(cuid())
+  businessId String
+  business   Business  @relation(fields: [businessId], references: [id])
+  email      String
+  name       String
+  phone      String?
+  bookings   Booking[]
+
+  @@unique([businessId, email])
 }
 
 /// Fixed-window counters behind login and public-booking rate limits.
@@ -164,6 +172,8 @@ enum EmailDeliveryStatus {
 /// backoff by the cron route.
 model EmailOutbox {
   id            String              @id @default(cuid())
+  businessId    String
+  business      Business            @relation(fields: [businessId], references: [id])
   kind          String
   bookingId     String?
   booking       Booking?            @relation(fields: [bookingId], references: [id], onDelete: SetNull)
@@ -179,4 +189,5 @@ model EmailOutbox {
   updatedAt     DateTime            @updatedAt @db.Timestamptz(3)
 
   @@index([status, nextAttemptAt])
+  @@index([businessId, status, nextAttemptAt])
 }

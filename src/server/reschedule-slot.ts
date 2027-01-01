@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/db';
 import { ACTIVE_STATUSES } from '@/lib/booking-rules';
+import { MAX_AVAILABILITY_RANGE_MS } from '@/lib/availability-window';
 import { getAvailableSlots, type Slot } from '@/lib/slots';
 import { businessZone } from '@/lib/timezone';
 import { DateTime } from 'luxon';
@@ -20,6 +21,7 @@ export type RescheduleSlotsResult =
 
 type RescheduleSlotBase = {
   bookingId: string;
+  businessId: string;
   stylistId: string;
   service: { durationMin: number; bufferAfterMin: number };
   timezone: string;
@@ -40,9 +42,15 @@ async function slotsForRange(
   ) {
     return { ok: false, status: 400, message: 'Invalid date range' };
   }
+  if (
+    input.rangeEnd.getTime() - input.rangeStart.getTime() >
+    MAX_AVAILABILITY_RANGE_MS
+  ) {
+    return { ok: false, status: 400, message: 'Date range is too large' };
+  }
 
-  const stylist = await prisma.stylist.findUnique({
-    where: { id: input.stylistId },
+  const stylist = await prisma.stylist.findFirst({
+    where: { id: input.stylistId, businessId: input.businessId },
     select: {
       id: true,
       isActive: true,
@@ -58,6 +66,7 @@ async function slotsForRange(
   const [bookings, timeOff] = await Promise.all([
     prisma.booking.findMany({
       where: {
+        businessId: input.businessId,
         stylistId: stylist.id,
         status: { in: [...ACTIVE_STATUSES] },
         id: { not: input.bookingId },
@@ -69,6 +78,7 @@ async function slotsForRange(
     prisma.timeOff.findMany({
       where: {
         stylistId: stylist.id,
+        stylist: { businessId: input.businessId },
         startsAt: { lt: input.rangeEnd },
         endsAt: { gt: input.rangeStart },
       },

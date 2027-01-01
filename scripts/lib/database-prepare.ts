@@ -62,6 +62,7 @@ export function requireSafeTarget(
     databaseUrl: url,
     nodeEnv: process.env.NODE_ENV,
     allowDestructive: process.env.SEED_ALLOW_DESTRUCTIVE,
+    deployed: Boolean(process.env.VERCEL),
   });
 
   if (!guard.allowed) {

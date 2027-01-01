@@ -11,7 +11,7 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] Neon database connected and migrated
 - [x] Public read APIs (services, stylists, availability)
 - [x] Public booking creation API with DB overlap protection
-- [x] Unit tests (121) + 23 integration tests (including the concurrency guard)
+- [x] Unit tests (162) + 38 integration tests (including concurrency, outbox fairness, rate limits, and tenant isolation)
 - [x] Playwright E2E (4 journeys) against a disposable database
 - [x] Public booking UI (`/book/[slug]`)
 - [x] Manage booking flow (`/b/[token]`, cancel/reschedule with 24h cutoff)
@@ -26,10 +26,11 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] Screenshots and architecture notes in the README
 - [x] MVP deployed
 - [x] CI (format, typecheck, unit + integration tests, build) and dependency review
+- [x] Multi-tenant foundation: tenant-scoped customers/outbox, isolation test matrix, session revocation, and request hardening
 
 **Live demo:** https://slotly-theta-seven.vercel.app/
 
-> The demo database is seeded with fake data, and the login page prints the demo owner credentials on purpose. If this deployment ever accepts real bookings, remove that hint and rotate the owner password before sharing the URL.
+> The demo database is seeded with fake data. The login page no longer exposes demo credentials: local seeding uses the documented local default password, while non-local seeding requires `SEED_STAFF_PASSWORD`, and deployed/production targets are refused by the seed guard.
 
 ## Screenshots
 
@@ -62,12 +63,12 @@ Failure states are explicit rather than raw errors:
 
 | | |
 |---|---|
-| Domain | Appointment booking (single salon) |
+| Domain | Appointment booking (multi-tenant-ready schema) |
 | Users | Customer (no account), Stylist, Owner |
 | Stack | Next.js + TypeScript, Postgres, Prisma, Tailwind, Vercel |
-| Hard parts | Slot generation, DST / time zones, double-booking prevention, token links |
+| Hard parts | Slot generation, DST / time zones, double-booking prevention, token links, tenant isolation |
 | Performance | Availability API: 29ms median locally (10 runs, "Any stylist", 3 stylists; 46ms worst) |
-| Out of scope | Payments, multi-tenant signup, SMS, recurring bookings |
+| Out of scope | Payments, self-serve tenant signup/provisioning, SMS, recurring bookings |
 
 ## Docs
 
@@ -85,7 +86,7 @@ Failure states are explicit rather than raw errors:
 - **The dashboard manages bookings, not the catalogue.** Staff can start, complete, no-show, cancel, or reschedule upcoming bookings from the dashboard; services, stylists, weekly availability, and time off each have their own page, and booking notes are read-only in the dashboard. Customer token links still enforce the 24h cutoff.
 - **`PENDING` is reserved.** It exists in the `BookingStatus` enum for a future approval flow, but no code path creates it today.
 - **Not built:** notification preferences, analytics, deployment automation beyond Vercel's Git integration, and more Playwright journeys. The four E2E journeys cover auth, book/cancel, and reschedule; new rules are covered by unit and integration tests instead.
-- **One salon per deployment.** There is no self-serve tenant signup or multi-business dashboard.
+- **Tenant foundation only.** The schema and server queries are tenant-scoped (customers unique per business, outbox rows attributed to a business, fair per-tenant outbox claiming), and isolation tests cover two businesses. There is still no self-serve signup, tenant-switching dashboard, or provisioning console; RLS, custom domains/embeds, and API keys are later backlog items.
 
 ## How to track progress
 
@@ -104,7 +105,7 @@ npx prisma db seed     # remote DBs need SEED_ALLOW_DESTRUCTIVE=1 (see below)
 npm run dev
 ```
 
-The seed script deletes every row. It runs unattended against `localhost`, but for any remote database it refuses unless `SEED_ALLOW_DESTRUCTIVE=1` is set for that command. It also always refuses `NODE_ENV=production`, and it prints the host and database it is about to wipe so you can catch a wrong target.
+The seed script deletes every row. It runs unattended against `localhost`, but for any remote database it refuses unless `SEED_ALLOW_DESTRUCTIVE=1` is set for that command. It always refuses `NODE_ENV=production` and deployed environments (`VERCEL`), and it prints the host and database it is about to wipe so you can catch a wrong target. Local demo accounts use the documented `password123` default; non-local seeding requires `SEED_STAFF_PASSWORD` (at least 8 characters) so demo credentials never land in a shared environment.
 
 ### Email configuration
 
@@ -127,7 +128,7 @@ If email is not configured, local development logs both messages instead. Produc
 
 ### Email outbox and retries
 
-Every notification is rendered and written to `EmailOutbox` inside the same transaction as the booking change. After the response is sent, the route handler uses Next.js `after()` to try to deliver the affected booking's emails, so the customer normally receives the confirmation immediately without the booking request waiting on Resend. If Resend fails, the row goes back to `PENDING` with `attempts` incremented and a widening retry gap (1m, 5m, 15m, 1h, 6h) up to six attempts, then `FAILED` for inspection. The error is reported with the booking id but never the recipient address or manage token.
+Every notification is rendered and written to `EmailOutbox` inside the same transaction as the booking change. Rows are attributed to the booking's business and claimed fairly across tenants (round-robin per business with `FOR UPDATE SKIP LOCKED`), so one salon's backlog cannot starve another's confirmations. After the response is sent, the route handler uses Next.js `after()` to try to deliver the affected booking's emails, so the customer normally receives the confirmation immediately without the booking request waiting on Resend. If Resend fails, the row goes back to `PENDING` with `attempts` incremented and a widening retry gap (1m, 5m, 15m, 1h, 6h) up to six attempts, then `FAILED` for inspection. The error is reported with the booking id and business id but never the recipient address or manage token.
 
 Retries happen in three places:
 
@@ -151,14 +152,21 @@ If `ERROR_WEBHOOK_URL` is unset, reports stay in the Vercel function log. Moving
 
 ### Health check
 
-`GET /api/health` runs `SELECT 1` against Postgres and returns `200` with `{"ok":true,"database":"up","latencyMs":…}`. If the database is unreachable it returns `503` with `{"ok":false,"database":"down"}` and no error details. Point an uptime monitor at it; `Cache-Control: no-store` keeps caches out of the way, and repeated failures are reported to the webhook at most once every five minutes per instance.
+`GET /api/health` runs `SELECT 1` against Postgres and returns `200` with only `{"ok":true}`. If the database is unreachable it returns `503` with `{"ok":false}` and no error details, database status, or latency. Point an uptime monitor at it; `Cache-Control: no-store` keeps caches out of the way, and repeated failures are reported to the webhook at most once every five minutes per instance.
+
+### Sessions, tenant scoping, and rate limits
+
+- **Sessions:** staff JWTs are pinned to `HS256` and signed with `SESSION_SECRET` (minimum 32 characters; production/Vercel startup fails fast when it is missing or short). Tokens carry `sessionVersion`, and every session read revalidates the staff row, role, business, stylist link, and version from the database. Logout increments `sessionVersion` so copied tokens stop working. Production uses the `__Host-slotly_session` cookie with `HttpOnly`, `SameSite=Lax`, `Secure`, and `Path=/`. Unknown login emails still spend a bcrypt compare against a dummy hash.
+- **Tenant context:** server data access resolves `businessId` through `src/server/tenant.ts` from the signed session or public URL slug; request bodies never supply tenant ids. Staff and public routes validate that referenced services, stylists, time off, and bookings belong to that tenant. Public read/booking rate limits are namespaced per tenant, with a per-tenant hourly booking cap; expired buckets are pruned by the cron route.
+- **Rate-limit identity and fail-open behavior:** `TRUSTED_PROXY_HOPS` controls which `x-forwarded-for` entry is trusted, counted from the right (defaults to 1 on Vercel and 0 elsewhere). `x-real-ip` is ignored, and spoofed leftmost values cannot reset limits. If the rate-limit store fails, requests fail open for availability and the error is reported to the error webhook; on non-Vercel hosts without trusted proxy configuration all callers share the `unknown` fallback bucket.
+- **Response caching:** sensitive API responses return `Cache-Control: no-store`, and token/PII responses also send `X-Robots-Tag: noindex`. API errors share the same cache policy.
 
 ## Scripts
 
 ```bash
 npm run typecheck        # TypeScript
 npm test                 # Unit tests (tests/unit)
-npm run test:integration # Resets TEST_DATABASE_URL, then runs 23 integration tests
+npm run test:integration # Resets TEST_DATABASE_URL, then runs 38 integration tests
 npm run test:e2e         # Playwright journeys; requires E2E_DATABASE_URL
 npm run build            # Production build
 npm run format           # Prettier: single quotes, JSX attributes stay double

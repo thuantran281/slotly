@@ -1,4 +1,4 @@
-import type { BookingStatus } from '@prisma/client';
+import type { BookingStatus, Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import {
   canChangeStatusNow,
@@ -18,6 +18,7 @@ import {
   findRescheduleSlot,
   listRescheduleSlots,
 } from '@/server/reschedule-slot';
+import { tenantId } from '@/server/tenant';
 
 export class StaffBookingError extends Error {
   status: number;
@@ -27,9 +28,12 @@ export class StaffBookingError extends Error {
   }
 }
 
-function forbidIfNotAllowed(session: SessionUser, stylistId: string) {
+function forbidIfNotAllowed(
+  session: SessionUser,
+  stylist: { id: string; businessId: string },
+) {
   try {
-    assertStylistAccess(session, stylistId);
+    assertStylistAccess(session, stylist);
   } catch {
     throw new StaffBookingError(403, 'Forbidden');
   }
@@ -50,7 +54,8 @@ export async function listStaffBookings(
       | 'NO_SHOW';
   },
 ) {
-  const where: any = { businessId: session.businessId };
+  const businessId = tenantId(session);
+  const where: Prisma.BookingWhereInput = { businessId };
   if (params.from || params.to) {
     where.startsAt = {};
     if (params.from) where.startsAt.gte = params.from;
@@ -94,20 +99,21 @@ export async function updateStaffBookingStatus(
   status: 'IN_PROGRESS' | 'COMPLETED' | 'NO_SHOW',
   now = new Date(),
 ) {
-  const booking = await prisma.booking.findUnique({
-    where: { id: bookingId },
+  const businessId = tenantId(session);
+  const booking = await prisma.booking.findFirst({
+    where: { id: bookingId, businessId },
     select: {
       id: true,
-      businessId: true,
       stylistId: true,
       status: true,
       startsAt: true,
+      stylist: { select: { id: true, businessId: true } },
     },
   });
-  if (!booking || booking.businessId !== session.businessId) {
+  if (!booking) {
     throw new StaffBookingError(404, 'Booking not found');
   }
-  forbidIfNotAllowed(session, booking.stylistId);
+  forbidIfNotAllowed(session, booking.stylist);
   if (!canTransition(booking.status, status)) {
     throw new StaffBookingError(
       409,
@@ -118,26 +124,29 @@ export async function updateStaffBookingStatus(
     throw new StaffBookingError(409, "This booking hasn't started yet");
   }
 
-  const updated = await prisma.booking.update({
-    where: { id: booking.id },
+  const result = await prisma.booking.updateMany({
+    where: { id: booking.id, businessId },
     data: { status },
-    select: { id: true, status: true },
   });
-  return updated;
+  if (result.count === 0) {
+    throw new StaffBookingError(404, 'Booking not found');
+  }
+  return { id: booking.id, status };
 }
 
 async function findBookingForChange(
   session: SessionUser,
   bookingId: string,
 ): Promise<BookingDetail> {
-  const booking = await prisma.booking.findUnique({
-    where: { id: bookingId },
+  const businessId = tenantId(session);
+  const booking = await prisma.booking.findFirst({
+    where: { id: bookingId, businessId },
     select: bookingDetailSelect,
   });
-  if (!booking || booking.businessId !== session.businessId) {
+  if (!booking) {
     throw new StaffBookingError(404, 'Booking not found');
   }
-  forbidIfNotAllowed(session, booking.stylistId);
+  forbidIfNotAllowed(session, booking.stylist);
   return booking;
 }
 
@@ -168,6 +177,7 @@ export async function listStaffRescheduleSlots(
 
   const result = await listRescheduleSlots({
     bookingId: existing.id,
+    businessId: existing.businessId,
     stylistId: existing.stylistId,
     service: existing.service,
     timezone: existing.business.timezone,
@@ -217,6 +227,7 @@ export async function cancelStaffBooking(
   bookingId: string,
   now = new Date(),
 ): Promise<StaffBookingChangeView> {
+  const businessId = tenantId(session);
   const existing = await findBookingForChange(session, bookingId);
   if (!canTransition(existing.status, 'CANCELLED')) {
     throw new StaffBookingError(409, 'Booking cannot be cancelled');
@@ -235,7 +246,7 @@ export async function cancelStaffBooking(
     const result = await tx.booking.updateMany({
       where: {
         id: existing.id,
-        businessId: session.businessId,
+        businessId,
         status: { in: ['PENDING', 'CONFIRMED'] },
         startsAt: { gt: now },
       },
@@ -253,7 +264,7 @@ export async function cancelStaffBooking(
       where: { id: existing.id },
       select: bookingDetailSelect,
     });
-    await enqueueEmails(tx, cancellationEmails(booking));
+    await enqueueEmails(tx, businessId, cancellationEmails(booking));
 
     return booking;
   });
@@ -273,6 +284,7 @@ export async function rescheduleStaffBooking(
   newStartsAt: Date,
   now = new Date(),
 ): Promise<StaffBookingChangeView> {
+  const businessId = tenantId(session);
   const existing = await findBookingForChange(session, bookingId);
   if (Number.isNaN(newStartsAt.getTime())) {
     throw new StaffBookingError(400, 'Invalid startsAt');
@@ -292,6 +304,7 @@ export async function rescheduleStaffBooking(
 
   const slotResult = await findRescheduleSlot({
     bookingId: existing.id,
+    businessId: existing.businessId,
     stylistId: existing.stylistId,
     service: existing.service,
     timezone: existing.business.timezone,
@@ -309,7 +322,7 @@ export async function rescheduleStaffBooking(
       const result = await tx.booking.updateMany({
         where: {
           id: existing.id,
-          businessId: session.businessId,
+          businessId,
           status: { in: ['PENDING', 'CONFIRMED'] },
           startsAt: { equals: existing.startsAt, gt: now },
         },
@@ -333,7 +346,11 @@ export async function rescheduleStaffBooking(
         where: { id: existing.id },
         select: bookingDetailSelect,
       });
-      await enqueueEmails(tx, rescheduleEmails(booking, existing.startsAt));
+      await enqueueEmails(
+        tx,
+        existing.businessId,
+        rescheduleEmails(booking, existing.startsAt),
+      );
 
       return booking;
     });

@@ -64,7 +64,11 @@ describeIntegration('calendar download route (integration)', () => {
       select: { id: true },
     });
     const customer = await prisma.customer.create({
-      data: { name: 'Test Customer', email: 'calendar@example.com' },
+      data: {
+        businessId: business.id,
+        name: 'Test Customer',
+        email: 'calendar@example.com',
+      },
       select: { id: true },
     });
 
@@ -119,6 +123,8 @@ describeIntegration('calendar download route (integration)', () => {
     expect(response.headers.get('content-disposition')).toContain(
       'filename="slotly-2026-12-14.ics"',
     );
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('x-robots-tag')).toBe('noindex');
 
     const body = await response.text();
     const unfolded = body.replace(/\r\n /g, '');
@@ -144,6 +150,7 @@ describeIntegration('calendar download route (integration)', () => {
   it('returns 404 for an unknown token', async () => {
     const response = await download('missing-token');
     expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe('no-store');
     await expect(response.json()).resolves.toEqual({
       error: 'Booking not found',
     });

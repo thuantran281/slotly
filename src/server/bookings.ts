@@ -131,6 +131,7 @@ export async function createPublicBooking(
     prisma.timeOff.findMany({
       where: {
         stylistId: { in: stylistIds },
+        stylist: { businessId: business.id },
         startsAt: { lt: rangeEnd },
         endsAt: { gt: rangeStart },
       },
@@ -138,6 +139,7 @@ export async function createPublicBooking(
     }),
     prisma.booking.findMany({
       where: {
+        businessId: business.id,
         stylistId: { in: stylistIds },
         status: { in: [...ACTIVE_STATUSES] },
         startsAt: { lt: rangeEnd },
@@ -225,12 +227,18 @@ export async function createPublicBooking(
     try {
       booking = await prisma.$transaction(async (tx) => {
         const customer = await tx.customer.upsert({
-          where: { email: normalizedEmail },
+          where: {
+            businessId_email: {
+              businessId: business.id,
+              email: normalizedEmail,
+            },
+          },
           update: {
             name: input.customer.name,
             phone: input.customer.phone ?? null,
           },
           create: {
+            businessId: business.id,
             email: normalizedEmail,
             name: input.customer.name,
             phone: input.customer.phone ?? null,
@@ -262,7 +270,7 @@ export async function createPublicBooking(
 
         // The booking and its notifications commit together. Delivery happens
         // after the transaction; a failed send is retried from the outbox.
-        await enqueueEmails(tx, [
+        await enqueueEmails(tx, business.id, [
           composeBookingConfirmation({
             bookingId: created.id,
             to: normalizedEmail,

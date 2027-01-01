@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireSession } from '@/lib/auth';
 import { listStaffRescheduleSlots } from '@/server/staff-bookings';
 import { apiErrorResponse } from '@/server/api-error';
+import { noStoreHeaders } from '@/server/api-response';
 
 function parseDate(value: string | null) {
   if (!value) return null;
@@ -22,12 +23,15 @@ export async function GET(
     if (!from || !to || to.getTime() <= from.getTime()) {
       return NextResponse.json(
         { error: 'Invalid date range' },
-        { status: 400 },
+        { status: 400, headers: noStoreHeaders({ private: true }) },
       );
     }
 
     const slots = await listStaffRescheduleSlots(session, id, { from, to });
-    return NextResponse.json({ slots });
+    return NextResponse.json(
+      { slots },
+      { headers: noStoreHeaders({ private: true }) },
+    );
   } catch (error) {
     return apiErrorResponse(error, {
       source: 'staff-bookings:availability',

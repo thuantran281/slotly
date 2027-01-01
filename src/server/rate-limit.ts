@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import {
+  clientIp,
   consume,
   windowFor,
   type RateLimitResult,
@@ -10,6 +11,13 @@ import {
   type RateLimitWindow,
 } from '@/lib/rate-limit';
 import { reportError } from '@/server/report-error';
+import {
+  PUBLIC_READ_LIMIT,
+  PUBLIC_READ_WINDOW_MS,
+  publicReadLimitKey,
+} from '@/lib/rate-limit-keys';
+
+export { PUBLIC_READ_LIMIT, PUBLIC_READ_WINDOW_MS };
 
 /**
  * Keeps the namespace (for debugging) but hashes the identifier, so the table
@@ -145,7 +153,36 @@ export function rateLimitedResponse(result: RateLimitResult): NextResponse {
         'X-RateLimit-Limit': String(result.limit),
         'X-RateLimit-Remaining': String(result.remaining),
         'X-RateLimit-Reset': String(Math.ceil(result.resetAt.getTime() / 1000)),
+        'Cache-Control': 'no-store',
       },
     },
   );
+}
+
+/** Rate limit for public read routes, namespaced per tenant and caller IP. */
+export async function enforcePublicReadLimit(
+  businessId: string,
+  request: Request,
+  now = new Date(),
+): Promise<RateLimitResult> {
+  return enforceRateLimit(
+    publicReadLimitKey(businessId, clientIp(request)),
+    { limit: PUBLIC_READ_LIMIT, windowMs: PUBLIC_READ_WINDOW_MS },
+    now,
+  );
+}
+
+/** Drops expired counters; called by the cron route as a safety net. */
+export async function pruneExpiredRateLimitBuckets(
+  now = new Date(),
+): Promise<number> {
+  try {
+    const { count } = await prisma.rateLimitBucket.deleteMany({
+      where: { expiresAt: { lt: now } },
+    });
+    return count;
+  } catch (error) {
+    void reportError({ source: 'rate-limit:prune', error });
+    return 0;
+  }
 }

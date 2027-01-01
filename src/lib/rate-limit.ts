@@ -86,19 +86,44 @@ export async function consume(
 }
 
 /**
- * Best-effort client address.
+ * Client address for rate limiting.
  *
- * Vercel sets `x-real-ip` at the edge; `x-forwarded-for` is only trusted as a
- * fallback because the leftmost entry is client-supplied when the app is not
- * behind a proxy that overwrites it.
+ * Forwarding headers are only trusted when the request passed through a known
+ * number of proxies (`TRUSTED_PROXY_HOPS`, default 1 on Vercel, 0 elsewhere).
+ * The proxy appends the address it observed to `x-forwarded-for`, so the
+ * trusted entry is counted from the right - never the client-supplied leftmost
+ * value - and a spoofed `x-real-ip` header is ignored. Deployments without a
+ * known proxy share a single `unknown` bucket rather than trusting attacker
+ * controlled headers.
  */
-export function clientIp(request: Request): string {
-  const realIp = request.headers.get('x-real-ip')?.trim();
-  if (realIp) return realIp;
+export type ClientIpOptions = { trustedProxyHops?: number };
+
+function configuredProxyHops(): number {
+  const raw = process.env.TRUSTED_PROXY_HOPS;
+  if (raw !== undefined && raw.trim() !== '') {
+    const hops = Number(raw);
+    if (Number.isInteger(hops) && hops >= 0 && hops <= 10) return hops;
+  }
+  return process.env.VERCEL ? 1 : 0;
+}
+
+export function clientIp(
+  request: Request,
+  options: ClientIpOptions = {},
+): string {
+  const hops = options.trustedProxyHops ?? configuredProxyHops();
+  if (hops <= 0) return 'unknown';
 
   const forwarded = request.headers.get('x-forwarded-for');
-  const first = forwarded?.split(',')[0]?.trim();
-  return first || 'unknown';
+  if (!forwarded) return 'unknown';
+
+  const entries = forwarded
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  const candidate = entries[entries.length - hops];
+  if (!candidate || candidate.length > 64) return 'unknown';
+  return candidate;
 }
 
 type Entry = { count: number; expiresAt: number };

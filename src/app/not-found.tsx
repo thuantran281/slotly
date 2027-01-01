@@ -14,19 +14,13 @@ export default function NotFound() {
           We couldn&apos;t find that page
         </h1>
         <p className="mt-3 text-zinc-600">
-          The link may be outdated, or the page may have moved. You can still
-          book an appointment or head back home.
+          The link may be outdated, or the page may have moved. Head back home
+          to find your salon&apos;s booking page.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Link
-            href="/book/fade-and-co"
-            className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700"
-          >
-            Book an appointment
-          </Link>
-          <Link
             href="/"
-            className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 hover:bg-zinc-50"
+            className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700"
           >
             Go home
           </Link>

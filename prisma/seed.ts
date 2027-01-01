@@ -2,6 +2,7 @@ import { PrismaClient, Role, BookingStatus } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { randomUUID } from 'node:crypto';
 import { checkSeedTarget } from '../src/lib/seed-guard';
+import { resolveSeedStaffPassword } from '../src/lib/seed-credentials';
 
 const prisma = new PrismaClient();
 const TZ = 'America/New_York';
@@ -29,11 +30,21 @@ async function main() {
     databaseUrl: process.env.DATABASE_URL,
     nodeEnv: process.env.NODE_ENV,
     allowDestructive: process.env.SEED_ALLOW_DESTRUCTIVE,
+    deployed: Boolean(process.env.VERCEL),
   });
   if (!guard.allowed) {
     throw new Error(guard.message);
   }
   console.warn(guard.message);
+
+  const passwordDecision = resolveSeedStaffPassword({
+    databaseUrl: process.env.DATABASE_URL,
+    envPassword: process.env.SEED_STAFF_PASSWORD,
+  });
+  if (!passwordDecision.allowed) {
+    throw new Error(passwordDecision.message);
+  }
+  const staffPassword = passwordDecision.password;
 
   // Seed assumes a disposable database. Clear in dependency order.
   await prisma.rateLimitBucket.deleteMany();
@@ -53,7 +64,7 @@ async function main() {
   });
 
   const bcrypt = await import('bcryptjs');
-  const ownerHash = await bcrypt.hash('password123', 10);
+  const ownerHash = await bcrypt.hash(staffPassword, 10);
   await prisma.user.create({
     data: {
       businessId: business.id,
@@ -161,7 +172,11 @@ async function main() {
       phone: '555-0106',
     },
   ]) {
-    customers.push(await prisma.customer.create({ data }));
+    customers.push(
+      await prisma.customer.create({
+        data: { businessId: business.id, ...data },
+      }),
+    );
   }
 
   const now = DateTime.now().setZone(TZ);

@@ -59,6 +59,7 @@ describeIntegration('staff booking override (integration)', () => {
       role: 'OWNER' as const,
       businessId: f.business.id,
       stylistId: null,
+      sessionVersion: 0,
     };
   }
 
@@ -70,6 +71,7 @@ describeIntegration('staff booking override (integration)', () => {
       role: 'STYLIST' as const,
       businessId: f.business.id,
       stylistId: f.stylistMaya.id,
+      sessionVersion: 0,
     };
   }
 
@@ -145,7 +147,11 @@ describeIntegration('staff booking override (integration)', () => {
       },
     });
     const customer = await prisma.customer.create({
-      data: { email: 'customer@test.com', name: 'Test Customer' },
+      data: {
+        businessId: business.id,
+        email: 'customer@test.com',
+        name: 'Test Customer',
+      },
       select: { id: true },
     });
 

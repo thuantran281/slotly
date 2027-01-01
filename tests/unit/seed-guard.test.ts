@@ -45,6 +45,16 @@ describe('checkSeedTarget', () => {
     ).toBe(true);
   });
 
+  it('refuses a deployed environment even with flags', () => {
+    const decision = checkSeedTarget({
+      databaseUrl: remote,
+      deployed: true,
+      allowDestructive: '1',
+    });
+    expect(decision.allowed).toBe(false);
+    expect(decision.message).toContain('deployed');
+  });
+
   it('blocks a remote database by default', () => {
     const decision = checkSeedTarget({ databaseUrl: remote });
     expect(decision.allowed).toBe(false);

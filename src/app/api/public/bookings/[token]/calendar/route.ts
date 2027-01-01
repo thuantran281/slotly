@@ -5,6 +5,7 @@ import { absoluteUrl } from '@/lib/site-url';
 import { businessZone } from '@/lib/timezone';
 import { getBookingByToken } from '@/server/manage-booking';
 import { apiErrorResponse } from '@/server/api-error';
+import { noStoreHeaders } from '@/server/api-response';
 
 export async function GET(
   _request: Request,
@@ -42,8 +43,7 @@ export async function GET(
       headers: {
         'Content-Type': 'text/calendar; charset=utf-8',
         'Content-Disposition': `attachment; filename="${filename}"`,
-        'Cache-Control': 'no-store',
-        'X-Robots-Tag': 'noindex',
+        ...noStoreHeaders({ private: true }),
       },
     });
   } catch (error) {

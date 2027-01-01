@@ -62,9 +62,11 @@ const STATUS_STYLES: Record<Booking['status'], string> = {
 export function DashboardClient({
   session,
   timeZone,
+  businessName,
 }: {
   session: SessionUser;
   timeZone: string;
+  businessName: string;
 }) {
   const router = useRouter();
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -354,7 +356,7 @@ export function DashboardClient({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-sm font-semibold uppercase tracking-widest text-rose-600">
-              Fade &amp; Co.
+              {businessName}
             </p>
             <h1 className="mt-2 text-3xl font-bold tracking-tight">
               Staff dashboard
