@@ -11,7 +11,7 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] Neon database connected and migrated
 - [x] Public read APIs (services, stylists, availability)
 - [x] Public booking creation API with DB overlap protection
-- [x] Unit tests (162) + 38 integration tests (including concurrency, outbox fairness, rate limits, and tenant isolation)
+- [x] Unit tests (177) + 43 integration tests (including concurrency, outbox fairness, rate limits, tenant isolation, and tenant provisioning)
 - [x] Playwright E2E (4 journeys) against a disposable database
 - [x] Public booking UI (`/book/[slug]`)
 - [x] Manage booking flow (`/b/[token]`, cancel/reschedule with 24h cutoff)
@@ -27,6 +27,7 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] MVP deployed
 - [x] CI (format, typecheck, unit + integration tests, build) and dependency review
 - [x] Multi-tenant foundation: tenant-scoped customers/outbox, isolation test matrix, session revocation, and request hardening
+- [x] Tenant provisioning CLI + runbook: idempotent `Business` + first `OWNER`, one-time generated password, guarded starter catalogue, and remote/demo safety checks
 
 **Live demo:** https://slotly-theta-seven.vercel.app/
 
@@ -68,7 +69,7 @@ Failure states are explicit rather than raw errors:
 | Stack | Next.js + TypeScript, Postgres, Prisma, Tailwind, Vercel |
 | Hard parts | Slot generation, DST / time zones, double-booking prevention, token links, tenant isolation |
 | Performance | Availability API: 29ms median locally (10 runs, "Any stylist", 3 stylists; 46ms worst) |
-| Out of scope | Payments, self-serve tenant signup/provisioning, SMS, recurring bookings |
+| Out of scope | Payments, self-serve tenant signup, SMS, recurring bookings |
 
 ## Docs
 
@@ -79,6 +80,7 @@ Failure states are explicit rather than raw errors:
 - [Decision log](docs/DECISIONS.md) — durable build/operational choices
 - [Interview notes](docs/INTERVIEW-NOTES.md) — talking points and demo script
 - [DevOps capstone](docs/DEVOPS-CAPSTONE.md) — optional extension on top of this app
+- [Tenant provisioning runbook](docs/TENANT-PROVISIONING.md) — operator CLI for creating a clean salon and handing over access
 
 ## Known limitations / future work
 
@@ -86,7 +88,7 @@ Failure states are explicit rather than raw errors:
 - **The dashboard manages bookings, not the catalogue.** Staff can start, complete, no-show, cancel, or reschedule upcoming bookings from the dashboard; services, stylists, weekly availability, and time off each have their own page, and booking notes are read-only in the dashboard. Customer token links still enforce the 24h cutoff.
 - **`PENDING` is reserved.** It exists in the `BookingStatus` enum for a future approval flow, but no code path creates it today.
 - **Not built:** notification preferences, analytics, deployment automation beyond Vercel's Git integration, and more Playwright journeys. The four E2E journeys cover auth, book/cancel, and reschedule; new rules are covered by unit and integration tests instead.
-- **Tenant foundation only.** The schema and server queries are tenant-scoped (customers unique per business, outbox rows attributed to a business, fair per-tenant outbox claiming), and isolation tests cover two businesses. There is still no self-serve signup, tenant-switching dashboard, or provisioning console; RLS, custom domains/embeds, and API keys are later backlog items.
+- **Tenants are operator-provisioned.** The schema and server queries are tenant-scoped (customers unique per business, outbox rows attributed to a business, fair per-tenant outbox claiming), isolation tests cover two businesses, and `npm run provision` creates a clean tenant plus first owner via the [provisioning runbook](docs/TENANT-PROVISIONING.md). There is still no self-serve signup, tenant-switching dashboard, or provisioning console; RLS, custom domains/embeds, and API keys are later backlog items.
 
 ## How to track progress
 
@@ -106,6 +108,16 @@ npm run dev
 ```
 
 The seed script deletes every row. It runs unattended against `localhost`, but for any remote database it refuses unless `SEED_ALLOW_DESTRUCTIVE=1` is set for that command. It always refuses `NODE_ENV=production` and deployed environments (`VERCEL`), and it prints the host and database it is about to wipe so you can catch a wrong target. Local demo accounts use the documented `password123` default; non-local seeding requires `SEED_STAFF_PASSWORD` (at least 8 characters) so demo credentials never land in a shared environment.
+
+### Tenant provisioning
+
+Real salons are created with the separate, non-destructive provisioning CLI — not the demo seed:
+
+```bash
+npm run provision -- --name "Studio North" --slug studio-north --timezone America/Toronto --owner-email owner@studionorth.com --owner-name "Morgan Lee"
+```
+
+It idempotently creates the `Business` and first `OWNER`, prints a generated 24-character password once unless `PROVISION_OWNER_PASSWORD` is supplied, and never creates customers or bookings. Re-runs make no changes; conflicting metadata or reused emails are refused. `--demo` adds only a starter catalogue (services, stylists, weekly hours) for a new tenant, requiring `PROVISION_ALLOW_REMOTE_DEMO=1` on a remote database and always refused in production/deployed environments. `--reset-owner-password` rotates the owner's password and revokes existing sessions. See the [tenant provisioning runbook](docs/TENANT-PROVISIONING.md) for the full operator workflow and handover checklist.
 
 ### Email configuration
 
@@ -166,7 +178,8 @@ If `ERROR_WEBHOOK_URL` is unset, reports stay in the Vercel function log. Moving
 ```bash
 npm run typecheck        # TypeScript
 npm test                 # Unit tests (tests/unit)
-npm run test:integration # Resets TEST_DATABASE_URL, then runs 38 integration tests
+npm run test:integration # Resets TEST_DATABASE_URL, then runs 43 integration tests
+npm run provision -- --help # Tenant provisioning CLI (see docs/TENANT-PROVISIONING.md)
 npm run test:e2e         # Playwright journeys; requires E2E_DATABASE_URL
 npm run build            # Production build
 npm run format           # Prettier: single quotes, JSX attributes stay double
