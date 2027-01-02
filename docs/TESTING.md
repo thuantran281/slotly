@@ -10,8 +10,8 @@ This is a deliberate, small suite. No snapshot tests, no visual regression, no m
 
 | Type | Need | Tool | Scope | Target count |
 |---|---|---|---|---|
-| **Unit** | **Must** | Vitest | Pure rules in `src/lib/` | 162 tests |
-| **Integration** | **Must** | Vitest + test Postgres | Server functions, DB constraint, permissions, tenant isolation | 38 tests |
+| **Unit** | **Must** | Vitest | Pure rules in `src/lib/` | 177 tests |
+| **Integration** | **Must** | Vitest + test Postgres | Server functions, DB constraint, permissions, tenant isolation, provisioning | 43 tests |
 | **End-to-end** | **Must (limited)** | Playwright | 2–4 critical user journeys | 4 tests |
 | **Smoke** | **Nice, trivial** | script / Playwright | Deployed URL responds | 2 checks |
 | **Performance** | **Manual only** | stopwatch / browser devtools | One latency measurement | 1 number in README |
@@ -56,6 +56,10 @@ Window alignment, allow-then-block at the limit, reset on window rollover, `Retr
 ### `seed-guard.test.ts`
 
 Local targets are allowed, remote targets require `SEED_ALLOW_DESTRUCTIVE=1`, `NODE_ENV=production` and deployed (`VERCEL`) environments are always refused, the printed target never contains credentials, and non-local seeding requires an explicit `SEED_STAFF_PASSWORD`.
+
+### `tenant-provisioning.test.ts`
+
+Provisioning input requires valid name/slug/IANA timezone/owner email; slugs and emails normalize; passwords enforce minimum length and bcrypt's 72-byte limit; CLI flag parsing and help work; generated passwords are unique URL-safe 24-character values; provisioning on local/remote non-demo targets is allowed, remote `--demo` requires `PROVISION_ALLOW_REMOTE_DEMO=1`, production/deployed demo is always refused, and guard messages never leak credentials.
 
 ### `security-headers.test.ts`
 
@@ -106,6 +110,7 @@ Use a **separate test database** (`TEST_DATABASE_URL`) — a local Postgres or a
 11. The calendar route returns a `text/calendar` attachment, marks a cancelled booking as `CANCELLED`, and returns `404` for an unknown token (FR-17)
 12. Staff overrides: owner/stylist permissions, cancel/reschedule inside the 24h cutoff with audit fields and customer + staff outbox rows, conflict rejection, the started-booking guard, the unchanged customer cutoff, staff availability excluding the booking being moved, and a customer reschedule clearing the prior staff actor
 13. Tenant isolation matrix: two businesses with the same customer email keep separate records/bookings; owners/stylists cannot read or mutate another tenant's catalog, staff, availability, time off, or bookings (404/403); token links cannot cross bookings; public `[slug]` routes expose only that tenant; booking rejects cross-tenant ids; outbox rows carry tenant attribution; public read/booking limits are per tenant; expired rate-limit buckets prune; fair outbox claiming and scoped drains work.
+14. Tenant provisioning: a clean business + `OWNER` is created with a verifiable bcrypt password and zero catalogue/customer/booking rows; reruns are idempotent and do not rotate the password; `--demo` starter data creates only services/stylists/assignments/availability (no customers or bookings) and is not duplicated; `--reset-owner-password` rotates the hash and increments `sessionVersion`; conflicting slug metadata, reused emails, and invalid input fail without side effects.
 
 ---
 
