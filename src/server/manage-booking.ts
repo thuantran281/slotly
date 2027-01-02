@@ -1,5 +1,5 @@
 import type { BookingStatus } from '@prisma/client';
-import { prisma } from '@/lib/db';
+import { withAdmin, withTenant } from '@/lib/db';
 import { canModifyBooking, canTransition } from '@/lib/booking-rules';
 import {
   bookingDetailSelect,
@@ -86,10 +86,23 @@ function toView(booking: BookingDetail, now = new Date()): PublicBookingView {
 }
 
 async function findByToken(token: string) {
-  const booking = await prisma.booking.findUnique({
-    where: { cancelToken: token },
-    select: bookingDetailSelect,
-  });
+  // The unguessable manage token authorizes a caller before its tenant is
+  // known. Resolve only the tenant id with an explicit admin lookup, then load
+  // the full booking through tenant-scoped RLS.
+  const ref = await withAdmin((tx) =>
+    tx.booking.findUnique({
+      where: { cancelToken: token },
+      select: { id: true, businessId: true },
+    }),
+  );
+  if (!ref) throw new ManageBookingError(404, 'Booking not found');
+
+  const booking = await withTenant(ref.businessId, (tx) =>
+    tx.booking.findFirst({
+      where: { id: ref.id, cancelToken: token },
+      select: bookingDetailSelect,
+    }),
+  );
   if (!booking) throw new ManageBookingError(404, 'Booking not found');
   return booking;
 }
@@ -121,7 +134,7 @@ export async function cancelBookingByToken(
   }
 
   // The status change and its notifications commit together.
-  const updated = await prisma.$transaction(async (tx) => {
+  const updated = await withTenant(existing.businessId, async (tx) => {
     const booking = await tx.booking.update({
       where: { id: existing.id },
       data: { status: 'CANCELLED', cancelledAt: now },
@@ -180,7 +193,7 @@ export async function rescheduleBookingByToken(
 
   let updated: BookingDetail;
   try {
-    updated = await prisma.$transaction(async (tx) => {
+    updated = await withTenant(existing.businessId, async (tx) => {
       const booking = await tx.booking.update({
         where: { id: existing.id },
         data: {

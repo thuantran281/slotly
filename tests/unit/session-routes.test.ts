@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getSession } from '@/lib/auth';
-import { prisma } from '@/lib/db';
+import { withTenant } from '@/lib/db';
 import { POST as logoutPOST } from '../../src/app/api/auth/logout/route';
 import { GET as meGET } from '../../src/app/api/auth/me/route';
 
@@ -10,11 +10,12 @@ vi.mock('@/lib/auth', () => ({
 }));
 
 vi.mock('@/lib/db', () => ({
-  prisma: { user: { update: vi.fn() } },
+  withTenant: vi.fn(),
 }));
 
 const mockedGetSession = vi.mocked(getSession);
-const updateUser = vi.mocked(prisma.user.update);
+const mockedWithTenant = vi.mocked(withTenant);
+const updateUser = vi.fn();
 
 const session = {
   id: 'user-1',
@@ -28,6 +29,10 @@ const session = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockedWithTenant.mockImplementation((async (
+    _businessId: string,
+    run: (tx: unknown) => unknown,
+  ) => run({ user: { update: updateUser } })) as never);
 });
 
 describe('POST /api/auth/logout', () => {
@@ -38,6 +43,10 @@ describe('POST /api/auth/logout', () => {
     const response = await logoutPOST();
 
     expect(response.status).toBe(200);
+    expect(mockedWithTenant).toHaveBeenCalledWith(
+      'business-1',
+      expect.any(Function),
+    );
     expect(updateUser).toHaveBeenCalledWith({
       where: { id: 'user-1' },
       data: { sessionVersion: { increment: 1 } },

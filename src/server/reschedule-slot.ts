@@ -1,4 +1,4 @@
-import { prisma } from '@/lib/db';
+import { withTenant } from '@/lib/db';
 import { ACTIVE_STATUSES } from '@/lib/booking-rules';
 import { MAX_AVAILABILITY_RANGE_MS } from '@/lib/availability-window';
 import { getAvailableSlots, type Slot } from '@/lib/slots';
@@ -49,22 +49,22 @@ async function slotsForRange(
     return { ok: false, status: 400, message: 'Date range is too large' };
   }
 
-  const stylist = await prisma.stylist.findFirst({
-    where: { id: input.stylistId, businessId: input.businessId },
-    select: {
-      id: true,
-      isActive: true,
-      availability: {
-        select: { weekday: true, startTime: true, endTime: true },
+  return withTenant(input.businessId, async (tx) => {
+    const stylist = await tx.stylist.findFirst({
+      where: { id: input.stylistId, businessId: input.businessId },
+      select: {
+        id: true,
+        isActive: true,
+        availability: {
+          select: { weekday: true, startTime: true, endTime: true },
+        },
       },
-    },
-  });
-  if (!stylist || !stylist.isActive) {
-    return { ok: false, status: 409, message: 'Stylist unavailable' };
-  }
+    });
+    if (!stylist || !stylist.isActive) {
+      return { ok: false, status: 409, message: 'Stylist unavailable' };
+    }
 
-  const [bookings, timeOff] = await Promise.all([
-    prisma.booking.findMany({
+    const bookings = await tx.booking.findMany({
       where: {
         businessId: input.businessId,
         stylistId: stylist.id,
@@ -74,8 +74,8 @@ async function slotsForRange(
         blockedUntil: { gt: input.rangeStart },
       },
       select: { startsAt: true, blockedUntil: true },
-    }),
-    prisma.timeOff.findMany({
+    });
+    const timeOff = await tx.timeOff.findMany({
       where: {
         stylistId: stylist.id,
         stylist: { businessId: input.businessId },
@@ -83,24 +83,24 @@ async function slotsForRange(
         endsAt: { gt: input.rangeStart },
       },
       select: { startsAt: true, endsAt: true },
-    }),
-  ]);
+    });
 
-  const slots = getAvailableSlots({
-    service: {
-      durationMin: input.service.durationMin,
-      bufferAfterMin: input.service.bufferAfterMin,
-    },
-    rules: stylist.availability,
-    bookings,
-    timeOff,
-    rangeStart: input.rangeStart,
-    rangeEnd: input.rangeEnd,
-    now: input.now,
-    timezone: input.timezone,
+    const slots = getAvailableSlots({
+      service: {
+        durationMin: input.service.durationMin,
+        bufferAfterMin: input.service.bufferAfterMin,
+      },
+      rules: stylist.availability,
+      bookings,
+      timeOff,
+      rangeStart: input.rangeStart,
+      rangeEnd: input.rangeEnd,
+      now: input.now,
+      timezone: input.timezone,
+    });
+
+    return { ok: true as const, slots };
   });
-
-  return { ok: true, slots };
 }
 
 /**

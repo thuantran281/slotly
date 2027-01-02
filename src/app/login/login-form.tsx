@@ -29,7 +29,6 @@ export function LoginForm() {
         'Login failed',
       );
       router.push(next);
-      router.refresh();
     } catch (err: unknown) {
       setError(toErrorMessage(err, 'Login failed'));
     } finally {

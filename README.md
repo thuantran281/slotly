@@ -11,7 +11,7 @@ A booking app for a small salon: **3 stylists, 5 services**, public self-service
 - [x] Neon database connected and migrated
 - [x] Public read APIs (services, stylists, availability)
 - [x] Public booking creation API with DB overlap protection
-- [x] Unit tests (177) + 43 integration tests (including concurrency, outbox fairness, rate limits, tenant isolation, and tenant provisioning)
+- [x] Unit tests (177) + 48 integration tests (including concurrency, outbox fairness, rate limits, Postgres RLS, tenant isolation, and tenant provisioning)
 - [x] Playwright E2E (4 journeys) against a disposable database
 - [x] Public booking UI (`/book/[slug]`)
 - [x] Manage booking flow (`/b/[token]`, cancel/reschedule with 24h cutoff)
@@ -88,7 +88,7 @@ Failure states are explicit rather than raw errors:
 - **The dashboard manages bookings, not the catalogue.** Staff can start, complete, no-show, cancel, or reschedule upcoming bookings from the dashboard; services, stylists, weekly availability, and time off each have their own page, and booking notes are read-only in the dashboard. Customer token links still enforce the 24h cutoff.
 - **`PENDING` is reserved.** It exists in the `BookingStatus` enum for a future approval flow, but no code path creates it today.
 - **Not built:** notification preferences, analytics, deployment automation beyond Vercel's Git integration, and more Playwright journeys. The four E2E journeys cover auth, book/cancel, and reschedule; new rules are covered by unit and integration tests instead.
-- **Tenants are operator-provisioned.** The schema and server queries are tenant-scoped (customers unique per business, outbox rows attributed to a business, fair per-tenant outbox claiming), isolation tests cover two businesses, and `npm run provision` creates a clean tenant plus first owner via the [provisioning runbook](docs/TENANT-PROVISIONING.md). There is still no self-serve signup, tenant-switching dashboard, or provisioning console; RLS, custom domains/embeds, and API keys are later backlog items.
+- **Tenants are operator-provisioned.** The schema and server queries are tenant-scoped (customers unique per business, outbox rows attributed to a business, fair per-tenant outbox claiming), Postgres RLS enforces the same boundary as a second layer through transaction-local tenant context, isolation tests cover two businesses, and `npm run provision` creates a clean tenant plus first owner via the [provisioning runbook](docs/TENANT-PROVISIONING.md). There is still no self-serve signup, tenant-switching dashboard, or provisioning console; custom domains/embeds and API keys are later backlog items.
 
 ## How to track progress
 
@@ -170,6 +170,7 @@ If `ERROR_WEBHOOK_URL` is unset, reports stay in the Vercel function log. Moving
 
 - **Sessions:** staff JWTs are pinned to `HS256` and signed with `SESSION_SECRET` (minimum 32 characters; production/Vercel startup fails fast when it is missing or short). Tokens carry `sessionVersion`, and every session read revalidates the staff row, role, business, stylist link, and version from the database. Logout increments `sessionVersion` so copied tokens stop working. Production uses the `__Host-slotly_session` cookie with `HttpOnly`, `SameSite=Lax`, `Secure`, and `Path=/`. Unknown login emails still spend a bcrypt compare against a dummy hash.
 - **Tenant context:** server data access resolves `businessId` through `src/server/tenant.ts` from the signed session or public URL slug; request bodies never supply tenant ids. Staff and public routes validate that referenced services, stylists, time off, and bookings belong to that tenant. Public read/booking rate limits are namespaced per tenant, with a per-tenant hourly booking cap; expired buckets are pruned by the cron route.
+- **Row-level security:** `src/lib/db.ts` exports only `withTenant(businessId, ...)` and `withAdmin(...)`, not the raw Prisma client. Every interactive transaction runs `SET LOCAL ROLE slotly_app` (a NOLOGIN, NOSUPERUSER, NOBYPASSRLS role) and sets `app.business_id` or `app.bypass_rls` with `set_config(..., true)`; policies on all tenant-owned tables filter reads and validate writes against that context. Because both settings are transaction-local, connection pooling — including Neon's transaction pooler and serverless instances — cannot leak one request's tenant context to the next. Intentional system paths (login by email, slug/token lookup, outbox worker, rate limits, health) use `withAdmin`; `RateLimitBucket` is global and outside tenant RLS.
 - **Rate-limit identity and fail-open behavior:** `TRUSTED_PROXY_HOPS` controls which `x-forwarded-for` entry is trusted, counted from the right (defaults to 1 on Vercel and 0 elsewhere). `x-real-ip` is ignored, and spoofed leftmost values cannot reset limits. If the rate-limit store fails, requests fail open for availability and the error is reported to the error webhook; on non-Vercel hosts without trusted proxy configuration all callers share the `unknown` fallback bucket.
 - **Response caching:** sensitive API responses return `Cache-Control: no-store`, and token/PII responses also send `X-Robots-Tag: noindex`. API errors share the same cache policy.
 
@@ -178,7 +179,7 @@ If `ERROR_WEBHOOK_URL` is unset, reports stay in the Vercel function log. Moving
 ```bash
 npm run typecheck        # TypeScript
 npm test                 # Unit tests (tests/unit)
-npm run test:integration # Resets TEST_DATABASE_URL, then runs 43 integration tests
+npm run test:integration # Resets TEST_DATABASE_URL, then runs 48 integration tests
 npm run provision -- --help # Tenant provisioning CLI (see docs/TENANT-PROVISIONING.md)
 npm run test:e2e         # Playwright journeys; requires E2E_DATABASE_URL
 npm run build            # Production build

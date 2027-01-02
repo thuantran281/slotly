@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSession, SESSION_COOKIE } from '@/lib/auth';
-import { prisma } from '@/lib/db';
+import { withTenant } from '@/lib/db';
 import { noStoreHeaders } from '@/server/api-response';
 
 /**
@@ -11,10 +11,12 @@ export async function POST() {
   try {
     const session = await getSession();
     if (session) {
-      await prisma.user.update({
-        where: { id: session.id },
-        data: { sessionVersion: { increment: 1 } },
-      });
+      await withTenant(session.businessId, (tx) =>
+        tx.user.update({
+          where: { id: session.id },
+          data: { sessionVersion: { increment: 1 } },
+        }),
+      );
     }
   } catch {
     // Logout must still clear the cookie if the database is unavailable.

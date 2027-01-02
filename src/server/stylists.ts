@@ -1,4 +1,5 @@
-import { prisma } from '@/lib/db';
+import type { Prisma } from '@prisma/client';
+import { withTenant } from '@/lib/db';
 import { assertOwner, requireOwner, type SessionUser } from '@/lib/auth';
 import {
   availabilityPutSchema,
@@ -11,7 +12,7 @@ import { OwnerCrudError } from '@/server/services';
 import { tenantId } from '@/server/tenant';
 
 async function assertStylistInBusiness(
-  db: Pick<typeof prisma, 'stylist'>,
+  db: Pick<Prisma.TransactionClient, 'stylist'>,
   businessId: string,
   stylistId: string,
 ) {
@@ -24,15 +25,20 @@ async function assertStylistInBusiness(
 
 export async function listStylistsForSession(session: SessionUser) {
   assertOwner(session);
-  return prisma.stylist.findMany({
-    where: { businessId: tenantId(session) },
-    orderBy: { name: 'asc' },
-    include: {
-      services: { include: { service: { select: { id: true, name: true } } } },
-      availability: { orderBy: [{ weekday: 'asc' }, { startTime: 'asc' }] },
-      timeOff: { orderBy: { startsAt: 'asc' } },
-    },
-  });
+  const businessId = tenantId(session);
+  return withTenant(businessId, (tx) =>
+    tx.stylist.findMany({
+      where: { businessId },
+      orderBy: { name: 'asc' },
+      include: {
+        services: {
+          include: { service: { select: { id: true, name: true } } },
+        },
+        availability: { orderBy: [{ weekday: 'asc' }, { startTime: 'asc' }] },
+        timeOff: { orderBy: { startsAt: 'asc' } },
+      },
+    }),
+  );
 }
 
 export async function listStylists() {
@@ -46,9 +52,12 @@ export async function createStylistForSession(
   assertOwner(session);
   const parsed = stylistInputSchema.safeParse(input);
   if (!parsed.success) throw new OwnerCrudError(400, 'Invalid stylist');
-  return prisma.stylist.create({
-    data: { businessId: tenantId(session), ...parsed.data },
-  });
+  const businessId = tenantId(session);
+  return withTenant(businessId, (tx) =>
+    tx.stylist.create({
+      data: { businessId, ...parsed.data },
+    }),
+  );
 }
 
 export async function createStylist(input: unknown) {
@@ -64,7 +73,7 @@ export async function updateStylistForSession(
   const businessId = tenantId(session);
   const parsed = stylistPatchSchema.safeParse(input);
   if (!parsed.success) throw new OwnerCrudError(400, 'Invalid stylist update');
-  return prisma.$transaction(async (tx) => {
+  return withTenant(businessId, async (tx) => {
     const result = await tx.stylist.updateMany({
       where: { id, businessId },
       data: parsed.data,
@@ -90,18 +99,19 @@ export async function setStylistServicesForSession(
   const parsed = stylistServicesSchema.safeParse(input);
   if (!parsed.success)
     throw new OwnerCrudError(400, 'Invalid service assignment');
-  await assertStylistInBusiness(prisma, businessId, id);
 
   const uniqueIds = [...new Set(parsed.data.serviceIds)];
-  const services = await prisma.service.findMany({
-    where: { businessId, id: { in: uniqueIds } },
-    select: { id: true },
-  });
-  if (services.length !== uniqueIds.length)
-    throw new OwnerCrudError(404, 'Service not found');
 
-  await prisma.$transaction(async (tx) => {
+  await withTenant(businessId, async (tx) => {
     await assertStylistInBusiness(tx, businessId, id);
+
+    const services = await tx.service.findMany({
+      where: { businessId, id: { in: uniqueIds } },
+      select: { id: true },
+    });
+    if (services.length !== uniqueIds.length)
+      throw new OwnerCrudError(404, 'Service not found');
+
     await tx.stylistService.deleteMany({
       where: { stylistId: id, stylist: { businessId } },
     });
@@ -128,7 +138,6 @@ export async function replaceAvailabilityForSession(
   const parsed = availabilityPutSchema.safeParse(input);
   if (!parsed.success)
     throw new OwnerCrudError(400, 'Invalid availability rules');
-  await assertStylistInBusiness(prisma, businessId, id);
 
   // Dedupe exact duplicates
   const seen = new Set<string>();
@@ -139,7 +148,7 @@ export async function replaceAvailabilityForSession(
     return true;
   });
 
-  await prisma.$transaction(async (tx) => {
+  await withTenant(businessId, async (tx) => {
     await assertStylistInBusiness(tx, businessId, id);
     await tx.availabilityRule.deleteMany({
       where: { stylistId: id, stylist: { businessId } },
@@ -166,14 +175,16 @@ export async function createTimeOffForSession(
   const businessId = tenantId(session);
   const parsed = timeOffInputSchema.safeParse(input);
   if (!parsed.success) throw new OwnerCrudError(400, 'Invalid time off');
-  await assertStylistInBusiness(prisma, businessId, id);
-  return prisma.timeOff.create({
-    data: {
-      stylistId: id,
-      startsAt: parsed.data.startsAt,
-      endsAt: parsed.data.endsAt,
-      reason: parsed.data.reason,
-    },
+  return withTenant(businessId, async (tx) => {
+    await assertStylistInBusiness(tx, businessId, id);
+    return tx.timeOff.create({
+      data: {
+        stylistId: id,
+        startsAt: parsed.data.startsAt,
+        endsAt: parsed.data.endsAt,
+        reason: parsed.data.reason,
+      },
+    });
   });
 }
 
@@ -188,21 +199,23 @@ export async function deleteTimeOffForSession(
 ) {
   assertOwner(session);
   const businessId = tenantId(session);
-  const existing = await prisma.timeOff.findFirst({
-    where: {
-      id: timeOffId,
-      stylistId,
-      stylist: { businessId },
-    },
-    select: { id: true },
-  });
-  if (!existing) throw new OwnerCrudError(404, 'Time off not found');
-  await prisma.timeOff.deleteMany({
-    where: {
-      id: timeOffId,
-      stylistId,
-      stylist: { businessId },
-    },
+  await withTenant(businessId, async (tx) => {
+    const existing = await tx.timeOff.findFirst({
+      where: {
+        id: timeOffId,
+        stylistId,
+        stylist: { businessId },
+      },
+      select: { id: true },
+    });
+    if (!existing) throw new OwnerCrudError(404, 'Time off not found');
+    await tx.timeOff.deleteMany({
+      where: {
+        id: timeOffId,
+        stylistId,
+        stylist: { businessId },
+      },
+    });
   });
   return { id: timeOffId, deleted: true };
 }
