@@ -1,4 +1,4 @@
-import { prisma } from '@/lib/db';
+import { withAdmin } from '@/lib/db';
 import type { SessionUser } from '@/lib/auth';
 
 /**
@@ -30,11 +30,18 @@ export function tenantId(session: Pick<SessionUser, 'businessId'>): string {
   return tenantScope(session).businessId;
 }
 
+/**
+ * Resolves a public slug to its tenant before tenant context is known. This is
+ * an intentional admin/bypass lookup limited to the public routing columns;
+ * every follow-up data query runs under `withTenant(tenant.id, ...)`.
+ */
 export async function findTenantBySlug(
   slug: string,
 ): Promise<TenantBusiness | null> {
-  return prisma.business.findUnique({
-    where: { slug },
-    select: { id: true, name: true, slug: true, timezone: true },
-  });
+  return withAdmin((tx) =>
+    tx.business.findUnique({
+      where: { slug },
+      select: { id: true, name: true, slug: true, timezone: true },
+    }),
+  );
 }

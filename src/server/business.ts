@@ -1,4 +1,4 @@
-import { prisma } from '@/lib/db';
+import { withTenant } from '@/lib/db';
 import { businessZone } from '@/lib/timezone';
 
 /**
@@ -9,10 +9,12 @@ export async function getBusinessProfile(businessId: string): Promise<{
   name: string;
   timezone: string;
 }> {
-  const business = await prisma.business.findUnique({
-    where: { id: businessId },
-    select: { name: true, timezone: true },
-  });
+  const business = await withTenant(businessId, (tx) =>
+    tx.business.findUnique({
+      where: { id: businessId },
+      select: { name: true, timezone: true },
+    }),
+  );
   return {
     name: business?.name?.trim() || 'Slotly',
     timezone: businessZone(business?.timezone),

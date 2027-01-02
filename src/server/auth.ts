@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { prisma } from '@/lib/db';
+import { withAdmin } from '@/lib/db';
 
 import type { SessionUser } from '@/lib/auth';
 
@@ -14,19 +14,24 @@ export async function authenticateStaff(
   email: string,
   password: string,
 ): Promise<SessionUser | null> {
-  const user = await prisma.user.findUnique({
-    where: { email: email.trim().toLowerCase() },
-    select: {
-      id: true,
-      email: true,
-      name: true,
-      role: true,
-      businessId: true,
-      stylistId: true,
-      sessionVersion: true,
-      passwordHash: true,
-    },
-  });
+  // Login happens before a tenant is known, so this explicit admin lookup is
+  // one of the few cross-tenant reads. The returned user resolves the tenant
+  // for the rest of the session.
+  const user = await withAdmin((tx) =>
+    tx.user.findUnique({
+      where: { email: email.trim().toLowerCase() },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        businessId: true,
+        stylistId: true,
+        sessionVersion: true,
+        passwordHash: true,
+      },
+    }),
+  );
   const ok = await bcrypt.compare(
     password,
     user?.passwordHash ?? DUMMY_PASSWORD_HASH,

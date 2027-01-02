@@ -1,5 +1,5 @@
 import type { BookingStatus, Prisma } from '@prisma/client';
-import { prisma } from '@/lib/db';
+import { withTenant } from '@/lib/db';
 import {
   canChangeStatusNow,
   canStaffModifyBooking,
@@ -71,20 +71,22 @@ export async function listStaffBookings(
     where.stylistId = params.stylistId;
   }
 
-  const bookings = await prisma.booking.findMany({
-    where,
-    orderBy: { startsAt: 'asc' },
-    select: {
-      id: true,
-      status: true,
-      startsAt: true,
-      endsAt: true,
-      notes: true,
-      customer: { select: { name: true, email: true } },
-      service: { select: { name: true } },
-      stylist: { select: { id: true, name: true, color: true } },
-    },
-  });
+  const bookings = await withTenant(businessId, (tx) =>
+    tx.booking.findMany({
+      where,
+      orderBy: { startsAt: 'asc' },
+      select: {
+        id: true,
+        status: true,
+        startsAt: true,
+        endsAt: true,
+        notes: true,
+        customer: { select: { name: true, email: true } },
+        service: { select: { name: true } },
+        stylist: { select: { id: true, name: true, color: true } },
+      },
+    }),
+  );
 
   return bookings.map((b) => ({
     ...b,
@@ -100,38 +102,40 @@ export async function updateStaffBookingStatus(
   now = new Date(),
 ) {
   const businessId = tenantId(session);
-  const booking = await prisma.booking.findFirst({
-    where: { id: bookingId, businessId },
-    select: {
-      id: true,
-      stylistId: true,
-      status: true,
-      startsAt: true,
-      stylist: { select: { id: true, businessId: true } },
-    },
-  });
-  if (!booking) {
-    throw new StaffBookingError(404, 'Booking not found');
-  }
-  forbidIfNotAllowed(session, booking.stylist);
-  if (!canTransition(booking.status, status)) {
-    throw new StaffBookingError(
-      409,
-      `Cannot transition ${booking.status} to ${status}`,
-    );
-  }
-  if (!canChangeStatusNow({ status, startsAt: booking.startsAt, now })) {
-    throw new StaffBookingError(409, "This booking hasn't started yet");
-  }
+  return withTenant(businessId, async (tx) => {
+    const booking = await tx.booking.findFirst({
+      where: { id: bookingId, businessId },
+      select: {
+        id: true,
+        stylistId: true,
+        status: true,
+        startsAt: true,
+        stylist: { select: { id: true, businessId: true } },
+      },
+    });
+    if (!booking) {
+      throw new StaffBookingError(404, 'Booking not found');
+    }
+    forbidIfNotAllowed(session, booking.stylist);
+    if (!canTransition(booking.status, status)) {
+      throw new StaffBookingError(
+        409,
+        `Cannot transition ${booking.status} to ${status}`,
+      );
+    }
+    if (!canChangeStatusNow({ status, startsAt: booking.startsAt, now })) {
+      throw new StaffBookingError(409, "This booking hasn't started yet");
+    }
 
-  const result = await prisma.booking.updateMany({
-    where: { id: booking.id, businessId },
-    data: { status },
+    const result = await tx.booking.updateMany({
+      where: { id: booking.id, businessId },
+      data: { status },
+    });
+    if (result.count === 0) {
+      throw new StaffBookingError(404, 'Booking not found');
+    }
+    return { id: booking.id, status };
   });
-  if (result.count === 0) {
-    throw new StaffBookingError(404, 'Booking not found');
-  }
-  return { id: booking.id, status };
 }
 
 async function findBookingForChange(
@@ -139,10 +143,12 @@ async function findBookingForChange(
   bookingId: string,
 ): Promise<BookingDetail> {
   const businessId = tenantId(session);
-  const booking = await prisma.booking.findFirst({
-    where: { id: bookingId, businessId },
-    select: bookingDetailSelect,
-  });
+  const booking = await withTenant(businessId, (tx) =>
+    tx.booking.findFirst({
+      where: { id: bookingId, businessId },
+      select: bookingDetailSelect,
+    }),
+  );
   if (!booking) {
     throw new StaffBookingError(404, 'Booking not found');
   }
@@ -242,7 +248,7 @@ export async function cancelStaffBooking(
     throw new StaffBookingError(409, 'Booking has already started');
   }
 
-  const updated = await prisma.$transaction(async (tx) => {
+  const updated = await withTenant(businessId, async (tx) => {
     const result = await tx.booking.updateMany({
       where: {
         id: existing.id,
@@ -318,7 +324,7 @@ export async function rescheduleStaffBooking(
 
   let updated: BookingDetail;
   try {
-    updated = await prisma.$transaction(async (tx) => {
+    updated = await withTenant(businessId, async (tx) => {
       const result = await tx.booking.updateMany({
         where: {
           id: existing.id,

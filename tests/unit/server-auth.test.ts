@@ -1,21 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import bcrypt from 'bcryptjs';
-import { prisma } from '@/lib/db';
+import { withAdmin } from '@/lib/db';
 import { authenticateStaff } from '../../src/server/auth';
 
 vi.mock('@/lib/db', () => ({
-  prisma: { user: { findUnique: vi.fn() } },
+  withAdmin: vi.fn(),
 }));
 
 vi.mock('bcryptjs', () => ({
   default: { compare: vi.fn() },
 }));
 
-const findUnique = vi.mocked(prisma.user.findUnique);
+const findUnique = vi.fn();
 const compare = vi.mocked(bcrypt.compare);
+const mockedWithAdmin = vi.mocked(withAdmin);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockedWithAdmin.mockImplementation((async (run: (tx: unknown) => unknown) =>
+    run({ user: { findUnique } })) as never);
 });
 
 describe('authenticateStaff', () => {

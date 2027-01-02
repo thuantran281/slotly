@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/db';
+import { withAdmin } from '@/lib/db';
 import {
   clientIp,
   consume,
@@ -48,38 +48,46 @@ function storageKey(key: string): string {
 class PrismaRateLimitStore implements RateLimitStore {
   async increment(window: RateLimitWindow): Promise<number> {
     const key = storageKey(window.key);
-    const rows = await prisma.$queryRaw<Array<{ count: number }>>`
-      INSERT INTO "RateLimitBucket" ("key", "windowStart", "count", "expiresAt")
-      VALUES (${key}, ${window.windowStart}, 1, ${window.expiresAt})
-      ON CONFLICT ("key") DO UPDATE
-      SET "count" = CASE
-            WHEN "RateLimitBucket"."windowStart" = EXCLUDED."windowStart"
-              THEN "RateLimitBucket"."count" + 1
-            ELSE 1
-          END,
-          "windowStart" = EXCLUDED."windowStart",
-          "expiresAt" = EXCLUDED."expiresAt"
-      RETURNING "count"
-    `;
+    // Rate limits are global/system data (tenant keys are hashed into `key`),
+    // so they run through the restricted role with the explicit admin bypass.
+    const rows = await withAdmin(
+      (tx) =>
+        tx.$queryRaw<Array<{ count: number }>>`
+        INSERT INTO "RateLimitBucket" ("key", "windowStart", "count", "expiresAt")
+        VALUES (${key}, ${window.windowStart}, 1, ${window.expiresAt})
+        ON CONFLICT ("key") DO UPDATE
+        SET "count" = CASE
+              WHEN "RateLimitBucket"."windowStart" = EXCLUDED."windowStart"
+                THEN "RateLimitBucket"."count" + 1
+              ELSE 1
+            END,
+            "windowStart" = EXCLUDED."windowStart",
+            "expiresAt" = EXCLUDED."expiresAt"
+        RETURNING "count"
+      `,
+    );
 
     // Opportunistically drop rows that have been idle for a day so the table
     // stays small without needing a cron job.
     if (Math.random() < 0.01) {
       const cutoff = new Date(Date.now() - 24 * 60 * 60_000);
-      void prisma.$executeRaw`DELETE FROM "RateLimitBucket" WHERE "expiresAt" < ${cutoff}`.catch(
-        () => undefined,
-      );
+      void withAdmin(
+        (tx) =>
+          tx.$executeRaw`DELETE FROM "RateLimitBucket" WHERE "expiresAt" < ${cutoff}`,
+      ).catch(() => undefined);
     }
 
     return Number(rows[0]?.count ?? 1);
   }
 
   async reset(window: RateLimitWindow): Promise<void> {
-    await prisma.$executeRaw`
-      DELETE FROM "RateLimitBucket"
-      WHERE "key" = ${storageKey(window.key)}
-        AND "windowStart" = ${window.windowStart}
-    `;
+    await withAdmin(
+      (tx) => tx.$executeRaw`
+        DELETE FROM "RateLimitBucket"
+        WHERE "key" = ${storageKey(window.key)}
+          AND "windowStart" = ${window.windowStart}
+      `,
+    );
   }
 }
 
@@ -177,9 +185,11 @@ export async function pruneExpiredRateLimitBuckets(
   now = new Date(),
 ): Promise<number> {
   try {
-    const { count } = await prisma.rateLimitBucket.deleteMany({
-      where: { expiresAt: { lt: now } },
-    });
+    const { count } = await withAdmin((tx) =>
+      tx.rateLimitBucket.deleteMany({
+        where: { expiresAt: { lt: now } },
+      }),
+    );
     return count;
   } catch (error) {
     void reportError({ source: 'rate-limit:prune', error });

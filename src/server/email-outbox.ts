@@ -1,5 +1,5 @@
 ﻿import { Prisma } from '@prisma/client';
-import { prisma } from '@/lib/db';
+import { withAdmin } from '@/lib/db';
 import { deliverComposedEmail, type ComposedEmail } from '@/server/email';
 import { reportError } from '@/server/report-error';
 
@@ -61,7 +61,7 @@ export function outboxRows(
  * retries a transaction; delivery is at-least-once by design.
  */
 export async function enqueueEmails(
-  db: Prisma.TransactionClient | typeof prisma,
+  db: Pick<Prisma.TransactionClient, 'emailOutbox'>,
   businessId: string,
   emails: ComposedEmail[],
 ): Promise<void> {
@@ -97,7 +97,9 @@ async function claimEmails(
     ? Prisma.sql`AND "businessId" = ${options.businessId}`
     : Prisma.empty;
 
-  return prisma.$transaction(async (tx) => {
+  // The outbox worker intentionally spans all tenants. It runs through the
+  // restricted app role with the explicit transaction-local admin bypass.
+  return withAdmin(async (tx) => {
     const due = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
       WITH ranked AS (
         SELECT "id", "nextAttemptAt",
@@ -186,35 +188,39 @@ export async function processEmailOutbox(
         text: email.text,
       });
 
-      await prisma.emailOutbox.update({
-        where: { id: email.id },
-        data: {
-          status: 'SENT',
-          attempts: email.attempts + 1,
-          lockedAt: null,
-          lastError: null,
-        },
-      });
+      await withAdmin((tx) =>
+        tx.emailOutbox.update({
+          where: { id: email.id },
+          data: {
+            status: 'SENT',
+            attempts: email.attempts + 1,
+            lockedAt: null,
+            lastError: null,
+          },
+        }),
+      );
       result.sent += 1;
     } catch (error) {
       const attempts = email.attempts + 1;
       const exhausted = attempts >= MAX_EMAIL_ATTEMPTS;
 
-      await prisma.emailOutbox.update({
-        where: { id: email.id },
-        data: {
-          status: exhausted ? 'FAILED' : 'PENDING',
-          attempts,
-          lockedAt: null,
-          lastError: (error instanceof Error
-            ? error.message
-            : String(error)
-          ).slice(0, 500),
-          nextAttemptAt: exhausted
-            ? now
-            : new Date(now.getTime() + retryDelayMs(attempts)),
-        },
-      });
+      await withAdmin((tx) =>
+        tx.emailOutbox.update({
+          where: { id: email.id },
+          data: {
+            status: exhausted ? 'FAILED' : 'PENDING',
+            attempts,
+            lockedAt: null,
+            lastError: (error instanceof Error
+              ? error.message
+              : String(error)
+            ).slice(0, 500),
+            nextAttemptAt: exhausted
+              ? now
+              : new Date(now.getTime() + retryDelayMs(attempts)),
+          },
+        }),
+      );
 
       if (exhausted) result.failed += 1;
       else result.retried += 1;
@@ -247,9 +253,11 @@ export async function pruneSentEmails(
   retentionDays = 30,
 ): Promise<number> {
   const cutoff = new Date(now.getTime() - retentionDays * 24 * 60 * 60_000);
-  const { count } = await prisma.emailOutbox.deleteMany({
-    where: { status: 'SENT', updatedAt: { lt: cutoff } },
-  });
+  const { count } = await withAdmin((tx) =>
+    tx.emailOutbox.deleteMany({
+      where: { status: 'SENT', updatedAt: { lt: cutoff } },
+    }),
+  );
   return count;
 }
 

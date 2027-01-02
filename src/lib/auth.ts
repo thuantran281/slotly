@@ -1,6 +1,6 @@
 import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
-import { prisma } from '@/lib/db';
+import { withTenant } from '@/lib/db';
 import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS } from '@/lib/session-cookie';
 import {
   MIN_SESSION_SECRET_LENGTH,
@@ -99,18 +99,20 @@ export async function readSessionToken(
 export async function verifySessionUser(
   session: SessionUser,
 ): Promise<SessionUser | null> {
-  const user = await prisma.user.findUnique({
-    where: { id: session.id },
-    select: {
-      id: true,
-      email: true,
-      name: true,
-      role: true,
-      businessId: true,
-      stylistId: true,
-      sessionVersion: true,
-    },
-  });
+  const user = await withTenant(session.businessId, (tx) =>
+    tx.user.findUnique({
+      where: { id: session.id },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        businessId: true,
+        stylistId: true,
+        sessionVersion: true,
+      },
+    }),
+  );
   if (!user || user.sessionVersion !== session.sessionVersion) return null;
   return {
     id: user.id,

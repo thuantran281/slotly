@@ -11,7 +11,7 @@ This is a deliberate, small suite. No snapshot tests, no visual regression, no m
 | Type | Need | Tool | Scope | Target count |
 |---|---|---|---|---|
 | **Unit** | **Must** | Vitest | Pure rules in `src/lib/` | 177 tests |
-| **Integration** | **Must** | Vitest + test Postgres | Server functions, DB constraint, permissions, tenant isolation, provisioning | 43 tests |
+| **Integration** | **Must** | Vitest + test Postgres | Server functions, DB constraint, permissions, RLS, tenant isolation, provisioning | 48 tests |
 | **End-to-end** | **Must (limited)** | Playwright | 2–4 critical user journeys | 4 tests |
 | **Smoke** | **Nice, trivial** | script / Playwright | Deployed URL responds | 2 checks |
 | **Performance** | **Manual only** | stopwatch / browser devtools | One latency measurement | 1 number in README |
@@ -111,6 +111,7 @@ Use a **separate test database** (`TEST_DATABASE_URL`) — a local Postgres or a
 12. Staff overrides: owner/stylist permissions, cancel/reschedule inside the 24h cutoff with audit fields and customer + staff outbox rows, conflict rejection, the started-booking guard, the unchanged customer cutoff, staff availability excluding the booking being moved, and a customer reschedule clearing the prior staff actor
 13. Tenant isolation matrix: two businesses with the same customer email keep separate records/bookings; owners/stylists cannot read or mutate another tenant's catalog, staff, availability, time off, or bookings (404/403); token links cannot cross bookings; public `[slug]` routes expose only that tenant; booking rejects cross-tenant ids; outbox rows carry tenant attribution; public read/booking limits are per tenant; expired rate-limit buckets prune; fair outbox claiming and scoped drains work.
 14. Tenant provisioning: a clean business + `OWNER` is created with a verifiable bcrypt password and zero catalogue/customer/booking rows; reruns are idempotent and do not rotate the password; `--demo` starter data creates only services/stylists/assignments/availability (no customers or bookings) and is not duplicated; `--reset-owner-password` rotates the hash and increments `sessionVersion`; conflicting slug metadata, reused emails, and invalid input fail without side effects.
+15. Row-level security: the restricted `slotly_app` role is NOLOGIN/NOSUPERUSER/NOBYPASSRLS; every tenant-owned table has RLS enabled and forced with policies; unfiltered tenant-scoped queries only see the current tenant; cross-tenant inserts (including child rows) are rejected and cross-tenant updates/deletes affect zero rows; a `slotly_app` transaction with no context sees nothing; `withAdmin` bypass works explicitly; and transaction-local context does not leak between sequential transactions.
 
 ---
 
@@ -186,8 +187,8 @@ CI runs the format check, typecheck, unit and integration tests, and the product
 
 ## 9. Definition of done
 
-- [x] Unit tests pass, covering every Must business rule (162 passing, including DST, business-zone day ranges, rate limiting/proxy trust, tenant-scoped keys, auth/session hardening, redirects, tenant-body stripping, seed guard/credentials, security headers, error-report scrubbing, health route/probe, calendar folding, outbox backoff, email subject sanitization, and staff override guards)
-- [x] 38 integration tests pass, including concurrent booking, outbox retry/fairness, calendar route, staff overrides, and the tenant-isolation matrix
+- [x] Unit tests pass, covering every Must business rule (177 passing, including DST, business-zone day ranges, rate limiting/proxy trust, tenant-scoped keys, auth/session hardening, redirects, tenant-body stripping, seed guard/credentials, security headers, error-report scrubbing, health route/probe, calendar folding, outbox backoff, email subject sanitization, and staff override guards)
+- [x] 48 integration tests pass, including concurrent booking, outbox retry/fairness, calendar route, staff overrides, tenant provisioning, Postgres RLS enforcement, and the tenant-isolation matrix
 - [x] 4 Playwright journeys pass (auth guard, owner sign-in/out, booking + cancel, reschedule)
 - [x] Smoke check passes on the live URL
 - [x] One measured availability latency recorded in the README (29ms median locally, "Any stylist", 3 stylists)

@@ -1,4 +1,4 @@
-import { prisma } from '@/lib/db';
+import { withTenant } from '@/lib/db';
 import { findTenantBySlug } from '@/server/tenant';
 import {
   enforcePublicReadLimit,
@@ -23,17 +23,19 @@ export async function GET(
   const limited = await enforcePublicReadLimit(tenant.id, request);
   if (!limited.allowed) return rateLimitedResponse(limited);
 
-  const services = await prisma.service.findMany({
-    where: { businessId: tenant.id, isActive: true },
-    select: {
-      id: true,
-      name: true,
-      durationMin: true,
-      bufferAfterMin: true,
-      priceCents: true,
-    },
-    orderBy: { name: 'asc' },
-  });
+  const services = await withTenant(tenant.id, (tx) =>
+    tx.service.findMany({
+      where: { businessId: tenant.id, isActive: true },
+      select: {
+        id: true,
+        name: true,
+        durationMin: true,
+        bufferAfterMin: true,
+        priceCents: true,
+      },
+      orderBy: { name: 'asc' },
+    }),
+  );
 
   return Response.json(
     {
